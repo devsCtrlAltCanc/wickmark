@@ -12,7 +12,11 @@
  *    - i pulsanti dei timeframe 1H 4H 1D 1W;
  *    - sotto, le righe con nome, borse e periodi (storico integrativo compreso) e i
  *      valori della candela sotto il dito (apertura, massimo, minimo, chiusura);
- *    - sul PC, a destra, la watchlist (nascondibile con il pulsante in alto a destra).
+ *    - sul PC, a destra, la watchlist (nascondibile con il pulsante in alto a destra);
+ *    - le OPERAZIONI dello strumento: marker sulle candele, linea del PMC,
+ *      PMC storico (facoltativo), riga con posizione e P/L, pulsante "+"
+ *      per registrare un'operazione. Toccando una candela con operazioni si
+ *      apre il loro elenco.
  *
  *  COME SI COLLEGA AL RESTO
  *  ------------------------
@@ -33,12 +37,17 @@
 import { getConfig, setConfig } from "./config.js";
 import { getChart, TIMEFRAMES, MarketError } from "./api-market.js";
 import { WickChart } from "./chart.js";
-import { findByYahoo, addSymbol, removeSymbol, SYMBOLS_CHANGED } from "./store.js";
+import { findByYahoo, removeSymbol, getTrades, SYMBOLS_CHANGED, TRADES_CHANGED } from "./store.js";
+import { computePosition, sortTrades, tradeTime } from "./pmc.js";
+import { locateInCandles } from "./candles.js";
+import { openTradeForm, openTradeList } from "./ui-trade-form.js";
 import { createWatchlistPanel } from "./ui-watchlist.js";
 import { openSymbolSearch, addFromSearchResult } from "./ui-symbol-search.js";
 import { openSymbolSheet, isShortHistory } from "./ui-symbol-sheet.js";
 import { showToast } from "./ui-sheet.js";
-import { formatNumber, formatPercent, formatDate, currencySymbol, escapeHtml } from "./format.js";
+import {
+  formatNumber, formatPercent, formatDate, formatQty, formatSigned, currencySymbol, escapeHtml,
+} from "./format.js";
 
 /**
  * Disegna la vista del grafico dentro un contenitore.
@@ -91,11 +100,18 @@ export function renderChartView(root, params) {
             <span class="info-name"></span>
           </div>
           <div class="info-lines"></div>
+          <div class="info-position" hidden>
+            <button type="button" class="position-btn" title="Operazioni e riepilogo"></button>
+            <button type="button" class="chip pmc-history-btn" title="Mostra/nascondi il PMC nel tempo">PMC storico</button>
+          </div>
+          <div class="info-warning" hidden></div>
           <div class="info-ohlc"></div>
         </div>
         <div class="chart-wrap">
           <div class="chart"></div>
           <div class="chart-message" hidden></div>
+          <!-- Pulsante "+" fisso: nuova operazione su questo strumento -->
+          <button type="button" class="fab" aria-label="Nuova operazione" title="Nuova operazione">+</button>
         </div>
       </div>
       <aside class="chart-side"></aside>
@@ -113,14 +129,29 @@ export function renderChartView(root, params) {
   const elLines = root.querySelector(".info-lines");
   const elOhlc = root.querySelector(".info-ohlc");
   const elMessage = root.querySelector(".chart-message");
+  const elPosition = root.querySelector(".info-position");
+  const positionBtn = root.querySelector(".position-btn");
+  const historyBtn = root.querySelector(".pmc-history-btn");
+  const elWarning = root.querySelector(".info-warning");
 
   let lastData = null;   // ultimi dati ricevuti
   let loadCounter = 0;   // per ignorare risposte "vecchie" (vedi load())
+  let tradesByCandle = new Map(); // indice candela → operazioni di quella candela
 
   const chart = new WickChart(root.querySelector(".chart"), {
     // Quando il dito passa su una candela mostro i suoi valori; quando esce
     // dal grafico torno a mostrare l'ultima candela.
     onHover: candle => showOhlc(candle),
+    // Tocco su una candela con operazioni → elenco di quelle operazioni.
+    onCandleClick: index => {
+      const list = tradesByCandle.get(index);
+      const entry = request && findByYahoo(request.symbol);
+      if (!list || !entry) return;
+      openTradeList(entry.id, {
+        tradeIds: list.map(t => t.id),
+        title: `Operazioni del ${formatDate(lastData.candles[index].time)}`,
+      });
+    },
   });
 
   // Watchlist a destra (visibile solo su schermi larghi: lo decide il CSS).
@@ -155,6 +186,38 @@ export function renderChartView(root, params) {
     applySide(hidden);
   });
 
+  // Pulsante "+": nuova operazione, con lo strumento del grafico già scelto
+  // e l'ultima chiusura come prezzo proposto.
+  root.querySelector(".fab").addEventListener("click", () => {
+    const entry = request && findByYahoo(request.symbol);
+    const lastClose = lastData && lastData.candles.length ? lastData.candles[lastData.candles.length - 1].close : null;
+    openTradeForm({
+      symbolId: entry ? entry.id : undefined,
+      pendingSymbol: !entry && request && lastData
+        ? { symbol: request.symbol, name: lastData.name, exchangeName: lastData.exchangeName, currency: lastData.currency }
+        : undefined,
+      defaultPrice: lastClose,
+    });
+  });
+
+  // Riga della posizione → riepilogo ed elenco delle operazioni.
+  positionBtn.addEventListener("click", () => {
+    const entry = request && findByYahoo(request.symbol);
+    if (!entry) return;
+    const lastClose = lastData && lastData.candles.length ? lastData.candles[lastData.candles.length - 1].close : null;
+    openTradeList(entry.id, { lastPrice: lastClose });
+  });
+
+  // PMC storico acceso/spento (scelta ricordata).
+  historyBtn.addEventListener("click", () => {
+    setConfig({ showPmcHistory: !getConfig().showPmcHistory });
+    showTrades();
+  });
+
+  // Operazioni aggiunte, modificate o eliminate → ridisegno marker e PMC.
+  const onTradesChanged = () => showTrades();
+  window.addEventListener(TRADES_CHANGED, onTradesChanged);
+
   tfButtons.forEach(btn => {
     btn.addEventListener("click", () => {
       timeframe = btn.dataset.tf; // dataset legge gli attributi data-... (qui data-tf)
@@ -171,7 +234,11 @@ export function renderChartView(root, params) {
     const changed = updated.gapfill !== request.gapfill || updated.gapfx !== request.gapfx;
     request = updated;
     updateToolbar();
-    if (changed) load();
+    if (changed) {
+      load();
+    } else {
+      showTrades(); // es. strumento appena aggiunto: ora ha un id per le operazioni
+    }
   };
   window.addEventListener(SYMBOLS_CHANGED, onSymbolsChanged);
 
@@ -257,6 +324,7 @@ export function renderChartView(root, params) {
       hideMessage();
       chart.show(data);
       showInfo(data);
+      showTrades();
       showOhlc(null);
       setConfig({ lastChart: urlRequest }); // la prossima volta riapro questo grafico
     } catch (err) {
@@ -323,6 +391,126 @@ export function renderChartView(root, params) {
   }
 
   /**
+   * Calcola e disegna tutto ciò che riguarda le operazioni dello strumento:
+   * marker, linea del PMC, PMC storico, riga della posizione e avvisi.
+   *
+   * @returns {void}
+   */
+  function showTrades() {
+    const entry = request && findByYahoo(request.symbol);
+    const trades = entry ? getTrades(entry.id) : [];
+    tradesByCandle = new Map();
+    elWarning.hidden = true;
+
+    if (!lastData || !entry || trades.length === 0) {
+      chart.setOverlay(null);
+      elPosition.hidden = true;
+      return;
+    }
+
+    // 1) Posizione e storia del PMC (pmc.js).
+    let pos;
+    try {
+      pos = computePosition(trades, { includeFees: getConfig().includeFees !== false });
+    } catch (err) {
+      // Non dovrebbe succedere (store.js non salva dati incoerenti), ma se i
+      // dati arrivano da un import rovinato lo segnalo invece di bloccarmi.
+      chart.setOverlay(null);
+      elPosition.hidden = true;
+      elWarning.hidden = false;
+      elWarning.textContent = "⚠ Operazioni incoerenti: " + err.message;
+      return;
+    }
+
+    // 2) Ogni operazione → indice della candela che la contiene.
+    const candles = lastData.candles;
+    const sorted = sortTrades(trades);
+    const tzOfCandle = time =>
+      (lastData.gapFill && lastData.primaryFrom != null && time < lastData.primaryFrom)
+        ? lastData.gapFill.timezone : lastData.timezone;
+    const indexes = locateInCandles(candles, sorted.map(tradeTime), lastData.interval, tzOfCandle, lastData.timezone);
+
+    // 3) Raggruppo per candela e per lato: più operazioni nella stessa candela
+    //    diventano un solo marker con quantità sommata e prezzo medio (§7.1).
+    let outside = 0; // operazioni prima dell'inizio delle candele
+    const groups = new Map(); // "indice|lato" → { index, side, qty, amount }
+    sorted.forEach((t, i) => {
+      const index = indexes[i];
+      if (index < 0) {
+        outside++;
+        return;
+      }
+      if (!tradesByCandle.has(index)) tradesByCandle.set(index, []);
+      tradesByCandle.get(index).push(t);
+      const key = index + "|" + t.side;
+      const g = groups.get(key) || { index: index, side: t.side, qty: 0, amount: 0 };
+      g.qty += Number(t.qty);
+      g.amount += Number(t.qty) * Number(t.price);
+      groups.set(key, g);
+    });
+    const decimals = typeof lastData.priceHint === "number" ? lastData.priceHint : 2;
+    const markers = [];
+    for (const g of groups.values()) {
+      // .values() restituisce i valori della Map (come Dictionary.Values in C#).
+      markers.push({
+        index: g.index,
+        side: g.side,
+        text: `${g.side === "buy" ? "B" : "S"} ${formatQty(g.qty)} @ ${formatNumber(g.amount / g.qty, decimals)}`,
+      });
+    }
+
+    // 4) PMC storico: il PMC in vigore su ogni candela, dalla prima operazione in poi.
+    const history = new Array(candles.length).fill(null);
+    let stepIndex = 0;
+    let current = null;
+    const stepIndexes = locateInCandles(candles, pos.steps.map(s => s.time), lastData.interval, tzOfCandle, lastData.timezone);
+    for (let i = 0; i < candles.length; i++) {
+      // Applico tutte le operazioni che cadono in questa candela (o prima).
+      while (stepIndex < pos.steps.length && stepIndexes[stepIndex] <= i) {
+        const s = pos.steps[stepIndex];
+        current = s.qty > 0 ? s.pmc : null;
+        stepIndex++;
+      }
+      history[i] = current;
+    }
+
+    const showHistory = !!getConfig().showPmcHistory;
+    chart.setOverlay({
+      markers: markers,
+      pmc: pos.qty > 0 ? pos.pmc : null,
+      history: history,
+      showHistory: showHistory,
+    });
+
+    // 5) Riga della posizione: quantità, PMC, P/L non realizzato.
+    const cur = lastData.currency;
+    const last = candles[candles.length - 1].close;
+    if (pos.qty > 0) {
+      const pl = (last - pos.pmc) * pos.qty;
+      const plPct = (last / pos.pmc - 1) * 100;
+      positionBtn.innerHTML =
+        `${formatQty(pos.qty)} · PMC ${formatNumber(pos.pmc, decimals)} ${escapeHtml(currencySymbol(cur))} · ` +
+        `<span class="${pl >= 0 ? "up" : "down"}">${formatSigned(pl, cur)} (${formatPercent(plPct)})</span> ›`;
+    } else {
+      positionBtn.innerHTML = `Posizione chiusa · realizzato <span class="${pos.realized >= 0 ? "up" : "down"}">` +
+        `${formatSigned(pos.realized, cur)}</span> ›`;
+    }
+    historyBtn.classList.toggle("active", showHistory);
+    elPosition.hidden = false;
+
+    // 6) Avviso forte (§4.2 B): operazioni prima dell'inizio delle candele.
+    //    Solo su 1D e 1W, che caricano tutto lo storico: su 1H/4H il periodo
+    //    caricato è volutamente limitato (6–12 mesi), quindi non è un problema.
+    const fullHistory = lastData.interval === "1d" || lastData.interval === "1wk";
+    if (outside > 0 && fullHistory) {
+      elWarning.hidden = false;
+      elWarning.textContent = `⚠ ${outside} ${outside === 1 ? "operazione è precedente" : "operazioni sono precedenti"} ` +
+        `alla prima candela e non ${outside === 1 ? "compare" : "compaiono"} sul grafico` +
+        (lastData.gapFill ? "." : ": scegli uno storico integrativo dal pulsante ⋯.");
+    }
+  }
+
+  /**
    * Mostra apertura, massimo, minimo, chiusura e variazione di una candela.
    * Se candle è null mostra l'ultima candela disponibile.
    *
@@ -386,6 +574,7 @@ export function renderChartView(root, params) {
   return () => {
     loadCounter++;     // eventuali risposte in arrivo verranno ignorate
     window.removeEventListener(SYMBOLS_CHANGED, onSymbolsChanged);
+    window.removeEventListener(TRADES_CHANGED, onTradesChanged);
     sidePanel.destroy();
     chart.destroy();
   };

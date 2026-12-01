@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- *  store.js — i dati dell'utente: watchlist (symbols.json)
+ *  store.js — i dati dell'utente: watchlist (symbols.json) e operazioni (trades.json)
  * ============================================================================
  *
  *  A COSA SERVE
@@ -15,9 +15,16 @@
  *  L'ordine dell'array è l'ordine in cui le righe compaiono nella watchlist.
  *  gapFill = "storico integrativo" scelto dall'utente, es. { "yahoo": "GLXY", "fx": "EURUSD=X" }.
  *
- *  Per ora (milestone 3) i dati stanno solo nel localStorage di questo
- *  dispositivo. Alla milestone 5 verranno sincronizzati con il repo privato
- *  wickmark-data su GitHub; alla 4 qui arriveranno anche le operazioni.
+ *  Le OPERAZIONI hanno il formato di trades.json (§6.2 del brief):
+ *
+ *    { "version": 1, "trades": [ { "id": "uuid", "symbol": "1QZ", "side": "buy",
+ *      "datetime": "2026-11-20T15:32:00+01:00", "qty": 5, "price": 212.40,
+ *      "fees": 1.00, "currency": "EUR", "note": "..." } ] }
+ *
+ *  "symbol" è l'id dello strumento nella watchlist (symbols[].id).
+ *
+ *  Per ora i dati stanno solo nel localStorage di questo dispositivo. Alla
+ *  milestone 5 verranno sincronizzati con il repo privato wickmark-data su GitHub.
  *
  *  AVVISARE GLI ALTRI MODULI DEI CAMBIAMENTI
  *  -----------------------------------------
@@ -28,6 +35,9 @@
  *  Paragone C#: è un evento pubblico a cui gli altri si iscrivono con "+=".
  * ============================================================================
  */
+
+import { computePosition } from "./pmc.js";
+import { getConfig } from "./config.js";
 
 /** Chiave del localStorage che contiene symbols.json. */
 const SYMBOLS_KEY = "wickmark.symbols";
@@ -242,4 +252,184 @@ export function importSymbolsJson(text) {
   }
   writeDoc({ version: doc.version || 1, symbols: doc.symbols });
   return doc.symbols.length;
+}
+
+
+// ===========================================================================
+//  OPERAZIONI (trades.json)
+// ===========================================================================
+
+/** Chiave del localStorage che contiene trades.json. */
+const TRADES_KEY = "wickmark.trades";
+
+/** Nome dell'evento lanciato a ogni modifica delle operazioni. */
+export const TRADES_CHANGED = "wickmark:trades-changed";
+
+/**
+ * Legge trades.json dal localStorage.
+ *
+ * @returns {{version: number, trades: Array<object>}}
+ */
+function readTradesDoc() {
+  try {
+    const text = localStorage.getItem(TRADES_KEY);
+    if (text) {
+      const doc = JSON.parse(text);
+      if (doc && Array.isArray(doc.trades)) {
+        return doc;
+      }
+    }
+  } catch (e) {
+    console.warn("trades.json locale illeggibile", e);
+  }
+  return { version: 1, trades: [] };
+}
+
+/**
+ * Salva trades.json e avvisa gli altri moduli.
+ *
+ * @param {{version: number, trades: Array<object>}} doc
+ * @returns {void}
+ */
+function writeTradesDoc(doc) {
+  localStorage.setItem(TRADES_KEY, JSON.stringify(doc));
+  window.dispatchEvent(new CustomEvent(TRADES_CHANGED));
+}
+
+/**
+ * Operazioni registrate, tutte oppure di un solo strumento.
+ *
+ * @param {string} [symbolId]  Id dello strumento (es. "1QZ"); se assente: tutte.
+ * @returns {Array<object>} Copia dell'elenco, nell'ordine di inserimento.
+ */
+export function getTrades(symbolId) {
+  const all = structuredClone(readTradesDoc().trades);
+  return symbolId ? all.filter(t => t.symbol === symbolId) : all;
+}
+
+/**
+ * Posizione attuale di uno strumento (quantità, PMC, utile realizzato...),
+ * calcolata con pmc.js rispettando l'opzione "commissioni nel PMC".
+ *
+ * @param {string} symbolId
+ * @returns {object} Risultato di computePosition (vedi pmc.js).
+ */
+export function getPosition(symbolId) {
+  return computePosition(getTrades(symbolId), { includeFees: getConfig().includeFees !== false });
+}
+
+/**
+ * Salva un'operazione nuova (senza id) o modificata (con id).
+ *
+ * Prima di salvare ricalcola TUTTE le operazioni dello strumento: se con
+ * questa modifica una vendita supera la quantità posseduta, lancia un errore
+ * (PmcError) e non salva nulla (§6.3: "l'operazione non viene salvata").
+ *
+ * @param {object} trade  Operazione nel formato di trades.json.
+ * @returns {object} L'operazione salvata (con id).
+ * @throws {PmcError} Se l'operazione rende incoerente lo storico.
+ */
+export function saveTrade(trade) {
+  const doc = readTradesDoc();
+  const saved = { ...trade };
+  if (!saved.id) {
+    // crypto.randomUUID() genera un identificativo unico (come Guid.NewGuid() in C#).
+    saved.id = crypto.randomUUID();
+  }
+  const others = doc.trades.filter(t => t.id !== saved.id);
+  const sameSymbol = others.filter(t => t.symbol === saved.symbol).concat([saved]);
+  computePosition(sameSymbol, { includeFees: getConfig().includeFees !== false }); // lancia PmcError se non valida
+
+  const index = doc.trades.findIndex(t => t.id === saved.id);
+  if (index >= 0) {
+    doc.trades[index] = saved;
+  } else {
+    doc.trades.push(saved);
+  }
+  writeTradesDoc(doc);
+  return saved;
+}
+
+/**
+ * Elimina un'operazione. Anche qui si ricontrolla lo storico: eliminare un
+ * acquisto può rendere "scoperta" una vendita successiva.
+ *
+ * @param {string} id
+ * @returns {void}
+ * @throws {PmcError} Se senza questa operazione lo storico diventa incoerente.
+ */
+export function deleteTrade(id) {
+  const doc = readTradesDoc();
+  const trade = doc.trades.find(t => t.id === id);
+  if (!trade) return;
+  const remaining = doc.trades.filter(t => t.id !== id);
+  computePosition(remaining.filter(t => t.symbol === trade.symbol), { includeFees: getConfig().includeFees !== false });
+  doc.trades = remaining;
+  writeTradesDoc(doc);
+}
+
+/**
+ * Restituisce trades.json come testo, pronto da salvare in un file.
+ *
+ * @returns {string}
+ */
+export function exportTradesJson() {
+  return JSON.stringify(readTradesDoc(), null, 2);
+}
+
+/**
+ * Sostituisce TUTTE le operazioni con il contenuto di un file trades.json.
+ * Controlla il formato di ogni operazione e, strumento per strumento, che lo
+ * storico sia coerente (nessuna vendita oltre la quantità posseduta).
+ *
+ * @param {string} text  Contenuto del file.
+ * @returns {number} Numero di operazioni importate.
+ * @throws {Error} Se il file non è valido (in quel caso non cambia nulla).
+ */
+export function importTradesJson(text) {
+  let doc;
+  try {
+    doc = JSON.parse(text);
+  } catch (e) {
+    throw new Error("Il file non è un JSON valido.");
+  }
+  if (!doc || !Array.isArray(doc.trades)) {
+    throw new Error("Manca l'elenco \"trades\".");
+  }
+  const ids = new Set();
+  for (const t of doc.trades) {
+    const ok = t && typeof t.id === "string" && typeof t.symbol === "string" &&
+      (t.side === "buy" || t.side === "sell") && !Number.isNaN(Date.parse(t.datetime)) &&
+      Number(t.qty) > 0 && Number(t.price) > 0;
+    if (!ok) {
+      throw new Error("Operazione non valida: " + JSON.stringify(t).slice(0, 120));
+    }
+    if (ids.has(t.id)) throw new Error(`Id ripetuto: ${t.id}`);
+    ids.add(t.id);
+  }
+  // Controllo di coerenza per ogni strumento (lancia PmcError se qualcosa non torna).
+  const bySymbol = new Map();
+  for (const t of doc.trades) {
+    if (!bySymbol.has(t.symbol)) bySymbol.set(t.symbol, []);
+    bySymbol.get(t.symbol).push(t);
+  }
+  for (const [symbol, list] of bySymbol) {
+    try {
+      computePosition(list, { includeFees: getConfig().includeFees !== false });
+    } catch (err) {
+      throw new Error(`${symbol}: ${err.message}`);
+    }
+  }
+  writeTradesDoc({ version: doc.version || 1, trades: doc.trades });
+  return doc.trades.length;
+}
+
+/**
+ * Avvisa gli altri moduli che le operazioni vanno ricalcolate anche se non
+ * sono cambiate (es. è cambiata l'opzione "commissioni nel PMC").
+ *
+ * @returns {void}
+ */
+export function notifyTradesChanged() {
+  window.dispatchEvent(new CustomEvent(TRADES_CHANGED));
 }

@@ -143,3 +143,61 @@ export function localDayAndMinute(time, timeZone) {
   const minute = Number(parts.hour) * 60 + Number(parts.minute);
   return { day: day, minute: minute };
 }
+
+/**
+ * Trova, per ogni orario (es. quello di un'operazione), la candela che lo
+ * contiene nel timeframe corrente. Serve per agganciare i marker delle
+ * operazioni e la linea del PMC storico alle candele.
+ *
+ * REGOLA
+ *  - 1H / 4H: la candela è l'ultima che inizia prima (o esattamente) di
+ *    quell'orario. Un acquisto alle 15:32 va sulla candela delle 15:00;
+ *    un'operazione fuori orario di borsa (es. 18:00) va sull'ultima candela
+ *    della giornata.
+ *  - 1D / 1W: si confronta il GIORNO (o la settimana) nel fuso della borsa,
+ *    non l'orario: la candela giornaliera di Xetra ha orario 09:00, ma un
+ *    acquisto alle 08:30 dello stesso giorno appartiene comunque a quel giorno.
+ *  - Orari precedenti alla prima candela → -1 (nessuna candela: lo storico
+ *    non arriva così indietro).
+ *
+ * @param {Array<object>} candles   Candele ordinate (campo time in secondi UTC).
+ * @param {Array<number>} times     Orari da collocare (secondi UTC).
+ * @param {string}        interval  "1h" | "4h" | "1d" | "1wk".
+ * @param {function(number): (string|null)} tzOfCandle  Restituisce il fuso
+ *        orario di una candela (dato il suo time): serve perché le candele
+ *        dello storico integrativo possono venire da un'altra borsa.
+ * @param {string|null}   tradeTz   Fuso con cui leggere il giorno degli orari.
+ * @returns {Array<number>} Per ogni orario, l'indice della candela oppure -1.
+ */
+export function locateInCandles(candles, times, interval, tzOfCandle, tradeTz) {
+  const byDay = interval === "1d" || interval === "1wk";
+
+  /** Chiave di confronto: l'orario stesso, oppure il giorno/settimana. */
+  const keyOf = (time, tz) => {
+    if (!byDay) return time;
+    const day = localDayAndMinute(time, tz).day;
+    // Settimana da lunedì: il giorno 0 (01/01/1970) era un giovedì, +3 → lunedì multiplo di 7.
+    return interval === "1wk" ? Math.floor((day + 3) / 7) : day;
+  };
+
+  const keys = candles.map(c => keyOf(c.time, tzOfCandle(c.time)));
+
+  return times.map(time => {
+    const k = keyOf(time, tradeTz);
+    // Ricerca binaria: l'ultima candela con chiave <= k.
+    // (Come Array.BinarySearch in C#: dimezza l'intervallo a ogni passo.)
+    let lo = 0;
+    let hi = keys.length - 1;
+    let found = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1; // ">> 1" = divisione intera per 2
+      if (keys[mid] <= k) {
+        found = mid;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return found;
+  });
+}

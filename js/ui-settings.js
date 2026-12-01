@@ -10,6 +10,8 @@
  *    la watchlist su un altro dispositivo finché non arriva la sincronizzazione
  *    con GitHub della milestone 5). Il contenuto ha il formato di
  *    symbols.json descritto nel §6.1 del brief.
+ *  - Operazioni: commissioni nel PMC sì/no, esporta / importa trades.json
+ *    (backup finché i dati stanno solo nel browser).
  *  - Informazioni: versione e crediti (la licenza della libreria dei grafici
  *    chiede di citare TradingView).
  *
@@ -25,7 +27,10 @@
 
 import { getConfig, setConfig } from "./config.js";
 import { pingWorker } from "./api-market.js";
-import { exportSymbolsJson, importSymbolsJson, getSymbols } from "./store.js";
+import {
+  exportSymbolsJson, importSymbolsJson, getSymbols,
+  exportTradesJson, importTradesJson, getTrades, notifyTradesChanged,
+} from "./store.js";
 import { openSheet } from "./ui-sheet.js";
 
 /**
@@ -62,6 +67,22 @@ export function openSettings() {
           </label>
         </div>
         <p class="result symbols-result" role="status"></p>
+      </div>
+
+      <div class="card">
+        <h2>Operazioni</h2>
+        <label class="check">
+          <input type="checkbox" class="include-fees">
+          <span>Includi le commissioni nel PMC</span>
+        </label>
+        <div class="row row-top">
+          <button type="button" class="btn export-trades">Esporta operazioni</button>
+          <label class="btn import-label">
+            Importa operazioni
+            <input type="file" accept=".json,application/json" class="import-trades" hidden>
+          </label>
+        </div>
+        <p class="result trades-result" role="status"></p>
       </div>
 
       <div class="card">
@@ -116,14 +137,7 @@ export function openSettings() {
   const symbolsResult = root.querySelector(".symbols-result");
 
   root.querySelector(".export-symbols").addEventListener("click", () => {
-    // Per far "scaricare" un file creato dal programma: lo metto in un Blob
-    // (un file in memoria), creo un link temporaneo che punta lì e lo clicco.
-    const blob = new Blob([exportSymbolsJson()], { type: "application/json" });
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = "watchlist.json";
-    link.click();
-    URL.revokeObjectURL(link.href); // libero la memoria
+    downloadText("watchlist.json", exportSymbolsJson());
     showResult(symbolsResult, `✓ File watchlist.json scaricato (${getSymbols().length} strumenti).`, true);
   });
 
@@ -143,6 +157,54 @@ export function openSettings() {
       showResult(symbolsResult, "✗ " + err.message + " La watchlist NON è stata modificata.", false);
     }
   });
+
+  // --- Operazioni ----------------------------------------------------------
+  const tradesResult = root.querySelector(".trades-result");
+  const feesBox = root.querySelector(".include-fees");
+  feesBox.checked = getConfig().includeFees !== false;
+  feesBox.addEventListener("change", () => {
+    setConfig({ includeFees: feesBox.checked });
+    notifyTradesChanged(); // PMC da ricalcolare ovunque (grafico, watchlist)
+  });
+
+  root.querySelector(".export-trades").addEventListener("click", () => {
+    downloadText("trades.json", exportTradesJson());
+    showResult(tradesResult, `✓ File trades.json scaricato (${getTrades().length} operazioni).`, true);
+  });
+
+  root.querySelector(".import-trades").addEventListener("change", async event => {
+    const file = event.target.files[0];
+    event.target.value = "";
+    if (!file) return;
+    const current = getTrades().length;
+    if (current > 0 && !confirm(`Le operazioni attuali (${current}) verranno sostituite. Continuare?`)) {
+      return;
+    }
+    try {
+      const count = importTradesJson(await file.text());
+      showResult(tradesResult, `✓ Importate ${count} operazioni.`, true);
+    } catch (err) {
+      showResult(tradesResult, "✗ " + err.message + " Le operazioni NON sono state modificate.", false);
+    }
+  });
+}
+
+/**
+ * Fa "scaricare" al browser un file creato dal programma.
+ * Il testo viene messo in un Blob (un file in memoria); poi si crea un link
+ * temporaneo che punta lì e lo si "clicca".
+ *
+ * @param {string} fileName  Nome del file proposto.
+ * @param {string} text      Contenuto.
+ * @returns {void}
+ */
+function downloadText(fileName, text) {
+  const blob = new Blob([text], { type: "application/json" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = fileName;
+  link.click();
+  URL.revokeObjectURL(link.href); // libero la memoria
 }
 
 /**

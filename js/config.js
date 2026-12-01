@@ -43,6 +43,8 @@ const DEFAULTS = {
   timeframe: "1D",      // ultimo timeframe scelto sul grafico: 1H | 4H | 1D | 1W
   lastChart: null,      // ultimo grafico aperto: { symbol, fx, gapfill, gapfx }
   sideHidden: false,    // PC: true = watchlist a destra del grafico nascosta
+  includeFees: true,    // true = commissioni incluse nel PMC (§6.3)
+  showPmcHistory: false, // true = mostra la linea a gradini del PMC storico
 };
 
 /**

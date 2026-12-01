@@ -8,7 +8,8 @@
  *  Come la watchlist di TradingView: una riga per strumento con ticker, nome,
  *  ultimo prezzo e variazione del giorno. Toccando una riga si apre il grafico.
  *  Il pulsante "+" apre la ricerca per aggiungere nuovi simboli.
- *  (Alla milestone 4 si aggiungeranno quantità posseduta, PMC e P/L.)
+ *  Per gli strumenti posseduti compare una terza riga con quantità, PMC e
+ *  P/L non realizzato (in valuta e in %), calcolati da pmc.js.
  *
  *  La stessa lista compare in due posti:
  *    - sul telefono, come schermata a sé (#/watchlist), da cui si apre il grafico;
@@ -19,11 +20,12 @@
  * ============================================================================
  */
 
-import { getSymbols, SYMBOLS_CHANGED } from "./store.js";
+import { getSymbols, getPosition, SYMBOLS_CHANGED, TRADES_CHANGED } from "./store.js";
 import { getQuotes } from "./api-market.js";
 import { getWorkerUrl } from "./config.js";
 import { openSymbolSearch } from "./ui-symbol-search.js";
-import { formatNumber, formatPercent, currencySymbol, escapeHtml } from "./format.js";
+import { openTradeForm } from "./ui-trade-form.js";
+import { formatNumber, formatPercent, formatQty, formatSigned, currencySymbol, escapeHtml } from "./format.js";
 
 /** Ogni quanti millisecondi aggiornare i prezzi. */
 const REFRESH_MS = 60 * 1000;
@@ -39,6 +41,17 @@ export function renderWatchlistView(root) {
   section.className = "watchlist-view";
   root.appendChild(section);
   const panel = createWatchlistPanel(section, { activeSymbol: null });
+
+  // Pulsante "+" fisso: nuova operazione (lo strumento si sceglie nel form).
+  const fab = document.createElement("button");
+  fab.type = "button";
+  fab.className = "fab";
+  fab.setAttribute("aria-label", "Nuova operazione");
+  fab.title = "Nuova operazione";
+  fab.textContent = "+";
+  fab.addEventListener("click", () => openTradeForm({}));
+  section.appendChild(fab);
+
   return () => panel.destroy();
 }
 
@@ -79,6 +92,9 @@ export function createWatchlistPanel(container, options) {
     refreshQuotes();
   };
   window.addEventListener(SYMBOLS_CHANGED, onChange);
+  // Le operazioni cambiano quantità, PMC e P/L: basta ridisegnare.
+  const onTrades = () => render();
+  window.addEventListener(TRADES_CHANGED, onTrades);
 
   // setInterval(funzione, ms) ripete la funzione ogni "ms" millisecondi
   // (come un System.Timers.Timer in C#). clearInterval lo ferma.
@@ -131,7 +147,8 @@ export function createWatchlistPanel(container, options) {
           <span class="wl-name">${escapeHtml(s.name || s.yahoo)}</span>
         </span>
         <span class="wl-price">${escapeHtml(price)}</span>
-        <span class="wl-change ${changeClass}">${escapeHtml(change)}</span>`;
+        <span class="wl-change ${changeClass}">${escapeHtml(change)}</span>
+        ${positionLine(s, q)}`;
       li.appendChild(a);
       rows.appendChild(li);
     }
@@ -162,6 +179,7 @@ export function createWatchlistPanel(container, options) {
     destroy() {
       clearInterval(timer);
       window.removeEventListener(SYMBOLS_CHANGED, onChange);
+      window.removeEventListener(TRADES_CHANGED, onTrades);
       panel.remove();
     },
     setActive(symbol) {
@@ -169,4 +187,37 @@ export function createWatchlistPanel(container, options) {
       render();
     },
   };
+}
+
+/**
+ * Terza riga di una voce della watchlist: posizione posseduta.
+ * Esempio: "5 · PMC 198,35 €        +123,45 €   +12,30%"
+ * Vuota se lo strumento non è posseduto.
+ *
+ * @param {object}      s  Strumento della watchlist.
+ * @param {object|null} q  Ultima quotazione (per il P/L), se disponibile.
+ * @returns {string} HTML della riga.
+ */
+function positionLine(s, q) {
+  let pos;
+  try {
+    pos = getPosition(s.id);
+  } catch (e) {
+    return `<span class="wl-position down">operazioni incoerenti</span>`;
+  }
+  if (!(pos.qty > 0)) return "";
+  const cur = s.currency || (q && q.currency);
+  let pl = "";
+  let plPct = "";
+  let cls = "";
+  if (q && q.price != null) {
+    const value = (q.price - pos.pmc) * pos.qty;
+    pl = formatSigned(value, cur);
+    plPct = formatPercent((q.price / pos.pmc - 1) * 100);
+    cls = value >= 0 ? "up" : "down";
+  }
+  return `
+    <span class="wl-position">${formatQty(pos.qty)} · PMC ${formatNumber(pos.pmc, 2)} ${escapeHtml(currencySymbol(cur))}</span>
+    <span class="wl-pl ${cls}">${escapeHtml(pl)}</span>
+    <span class="wl-pl ${cls}">${escapeHtml(plPct)}</span>`;
 }

@@ -10,8 +10,11 @@
  *    - candele SBIADITE per la parte "storico integrativo" (§4.2 B);
  *    - prezzi in formato italiano (virgola decimale);
  *    - orari mostrati nell'ora del dispositivo (vedi toDisplayTime).
- *  Più avanti (milestone 4) qui arriveranno i marker delle operazioni e la
- *  linea del PMC.
+ *  Disegna anche ciò che riguarda le operazioni (calcolato da ui-chart.js):
+ *    - i MARKER: freccia verde sotto la candela per gli acquisti, rossa sopra
+ *      per le vendite, con testo "B 5 @ 212,40";
+ *    - la LINEA DEL PMC: orizzontale tratteggiata con l'etichetta "PMC";
+ *    - il PMC STORICO (facoltativo): linea a gradini con il PMC nel tempo.
  *
  *  COME SI COLLEGA AL RESTO
  *  ------------------------
@@ -33,6 +36,10 @@
 import {
   createChart,
   CandlestickSeries,
+  LineSeries,
+  LineStyle,
+  LineType,
+  createSeriesMarkers,
   createTextWatermark,
   CrosshairMode,
 } from "https://cdn.jsdelivr.net/npm/lightweight-charts@5.3.0/dist/lightweight-charts.standalone.production.mjs";
@@ -53,6 +60,10 @@ const COLORS = {
   upFaded: "rgba(38, 166, 154, 0.35)",    // verde sbiadito (storico integrativo)
   downFaded: "rgba(239, 83, 80, 0.35)",   // rosso sbiadito (storico integrativo)
   watermark: "rgba(209, 212, 220, 0.06)",
+  buy: "#26a69a",                         // marker di acquisto
+  sell: "#ef5350",                        // marker di vendita
+  pmc: "#2962ff",                         // linea del PMC (blu TradingView)
+  pmcHistory: "rgba(41, 98, 255, 0.7)",   // linea a gradini del PMC storico
 };
 
 /**
@@ -72,12 +83,18 @@ export class WickChart {
    * @param {function(object|null):void} [handlers.onHover]  chiamata quando il
    *        dito/mouse passa su una candela (riceve la candela originale con
    *        orario UTC, oppure null quando esce dal grafico).
+   * @param {function(number):void} [handlers.onCandleClick]  chiamata quando
+   *        si tocca/clicca una candela (riceve il suo indice in data.candles).
    */
   constructor(container, handlers) {
     this.container = container;
     this.handlers = handlers || {};
     this.data = null;               // ultima risposta del Worker mostrata
     this.originalByDisplayTime = new Map(); // orario mostrato → candela originale
+    this.displayTimes = [];                 // per ogni candela (stesso indice): orario mostrato
+    this.indexByDisplayTime = new Map();    // orario mostrato → indice della candela
+    this.overlay = null;                    // operazioni da disegnare (vedi setOverlay)
+    this.pmcLine = null;                    // linea orizzontale del PMC (se presente)
 
     // --- Creazione del grafico --------------------------------------------
     this.chart = createChart(container, {
@@ -121,6 +138,22 @@ export class WickChart {
       wickDownColor: COLORS.down,
     });
 
+    // --- Marker delle operazioni ------------------------------------------
+    // createSeriesMarkers aggiunge alla serie un "plugin" che disegna i marker;
+    // poi basta chiamare setMarkers([...]) con l'elenco aggiornato.
+    this.markers = createSeriesMarkers(this.series, []);
+
+    // --- PMC storico: linea a gradini (WithSteps), nascosta all'inizio ----
+    this.pmcHistory = this.chart.addSeries(LineSeries, {
+      color: COLORS.pmcHistory,
+      lineWidth: 1,
+      lineType: LineType.WithSteps,
+      priceLineVisible: false,       // niente linea dell'ultimo valore
+      lastValueVisible: false,       // niente etichetta sull'asse dei prezzi
+      crosshairMarkerVisible: false, // niente pallino sotto il mirino
+      visible: false,
+    });
+
     // --- Scritta di sfondo (es. "SXR8.DE") come in TradingView ------------
     this.watermark = createTextWatermark(this.chart.panes()[0], {
       horzAlign: "center",
@@ -135,6 +168,13 @@ export class WickChart {
       if (!this.handlers.onHover) return;
       const original = param.time != null ? this.originalByDisplayTime.get(param.time) : null;
       this.handlers.onHover(original || null);
+    });
+
+    // Tocco/clic su una candela (per aprire le operazioni di quella candela).
+    this.chart.subscribeClick(param => {
+      if (!this.handlers.onCandleClick || param.time == null) return;
+      const index = this.indexByDisplayTime.get(param.time);
+      if (index != null) this.handlers.onCandleClick(index);
     });
   }
 
@@ -159,6 +199,9 @@ export class WickChart {
 
     // Converto le candele nel formato della libreria.
     this.originalByDisplayTime.clear();
+    this.indexByDisplayTime.clear();
+    this.displayTimes = [];
+    this.overlay = null; // le operazioni vanno ricalcolate per le nuove candele
     const chartCandles = [];
     let lastTime = -Infinity;
     for (const c of data.candles) {
@@ -182,8 +225,11 @@ export class WickChart {
       }
       chartCandles.push(item);
       this.originalByDisplayTime.set(t, c);
+      this.indexByDisplayTime.set(t, this.displayTimes.length);
+      this.displayTimes.push(t);
     }
     this.series.setData(chartCandles);
+    this.drawOverlay();
 
     // Scritta di sfondo.
     this.watermark.applyOptions({
@@ -191,6 +237,81 @@ export class WickChart {
     });
 
     this.showRecent();
+  }
+
+  /**
+   * Imposta le operazioni da disegnare sopra le candele attuali.
+   * I calcoli (quale candela, quale PMC) li fa ui-chart.js: qui si disegna.
+   *
+   * @param {object|null} overlay  null = niente da disegnare; altrimenti:
+   * @param {Array<object>} overlay.markers  [{ index, side: "buy"|"sell", text }]
+   *        index = posizione della candela in data.candles.
+   * @param {number|null}   overlay.pmc      PMC attuale (null = posizione chiusa).
+   * @param {Array<number|null>} overlay.history  PMC in vigore su ogni candela
+   *        (stesso indice di data.candles); null = nessuna posizione aperta.
+   * @param {boolean}       overlay.showHistory  true = mostra il PMC storico.
+   * @returns {void}
+   */
+  setOverlay(overlay) {
+    this.overlay = overlay;
+    this.drawOverlay();
+  }
+
+  /**
+   * Disegna marker, linea del PMC e PMC storico secondo this.overlay.
+   *
+   * @returns {void}
+   */
+  drawOverlay() {
+    const o = this.overlay;
+
+    // 1) Marker. La libreria li vuole ordinati per orario.
+    const markers = [];
+    if (o) {
+      for (const m of o.markers) {
+        const time = this.displayTimes[m.index];
+        if (time == null) continue;
+        const isBuy = m.side === "buy";
+        markers.push({
+          time: time,
+          position: isBuy ? "belowBar" : "aboveBar", // acquisti sotto, vendite sopra
+          shape: isBuy ? "arrowUp" : "arrowDown",
+          color: isBuy ? COLORS.buy : COLORS.sell,
+          text: m.text,
+        });
+      }
+      markers.sort((a, b) => a.time - b.time);
+    }
+    this.markers.setMarkers(markers);
+
+    // 2) Linea del PMC: la tolgo e, se serve, la ricreo con il valore nuovo.
+    if (this.pmcLine) {
+      this.series.removePriceLine(this.pmcLine);
+      this.pmcLine = null;
+    }
+    if (o && o.pmc != null) {
+      this.pmcLine = this.series.createPriceLine({
+        price: o.pmc,
+        color: COLORS.pmc,
+        lineWidth: 1,
+        lineStyle: LineStyle.Dashed,
+        axisLabelVisible: true, // etichetta con il valore sull'asse dei prezzi
+        title: "PMC",
+      });
+    }
+
+    // 3) PMC storico: un punto per candela. Le candele senza posizione aperta
+    //    diventano "spazi bianchi" ({ time } senza value): la linea si interrompe.
+    const history = [];
+    if (o && o.showHistory && o.history) {
+      o.history.forEach((value, i) => {
+        const time = this.displayTimes[i];
+        if (time == null) return;
+        history.push(value == null ? { time: time } : { time: time, value: value });
+      });
+    }
+    this.pmcHistory.setData(history);
+    this.pmcHistory.applyOptions({ visible: history.length > 0 });
   }
 
   /**

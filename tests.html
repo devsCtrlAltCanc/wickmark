@@ -9,7 +9,9 @@
 
   COSA VIENE PROVATO
   - js/candles.js: aggregazione delle candele da 1 ora in candele da 4 ore.
-  - (milestone 4) js/pmc.js: calcolo del prezzo medio di carico.
+  - js/candles.js: aggancio di un orario (es. un'operazione) alla candela giusta.
+  - js/pmc.js: calcolo del prezzo medio di carico (§6.3 del brief).
+  - js/format.js: lettura dei numeri scritti dall'utente ("212,40").
 
   Non serve nessun framework di test: test() e assertEqual() sono definiti qui
   sotto, in poche righe. Paragone C#: è un mini-NUnit fatto a mano.
@@ -33,7 +35,9 @@
   <p id="summary"></p>
 
   <script type="module">
-    import { aggregate4h, localDayAndMinute } from "./js/candles.js";
+    import { aggregate4h, localDayAndMinute, locateInCandles } from "./js/candles.js";
+    import { computePosition, previewTrade, PmcError } from "./js/pmc.js";
+    import { parseDecimal, toLocalIso } from "./js/format.js";
 
     // ------------------------------------------------------------------
     //  Mini "framework" di test
@@ -70,6 +74,33 @@
         line.appendChild(pre);
       }
       out.appendChild(line);
+    }
+
+    /**
+     * Confronta due numeri con una tolleranza (i decimali non sono esatti).
+     * @param {number} actual
+     * @param {number} expected
+     * @param {string} [what]
+     */
+    function assertClose(actual, expected, what) {
+      if (Math.abs(actual - expected) > 1e-6) {
+        throw new Error(`${what || "valore"}:\n  atteso:   ${expected}\n  ottenuto: ${actual}`);
+      }
+    }
+
+    /**
+     * Verifica che una funzione lanci un errore del tipo indicato.
+     * @param {function} fn
+     * @param {Function} errorType  Es. PmcError.
+     */
+    function assertThrows(fn, errorType) {
+      try {
+        fn();
+      } catch (err) {
+        if (err instanceof errorType) return;
+        throw new Error(`errore del tipo sbagliato: ${err}`);
+      }
+      throw new Error("nessun errore lanciato, ma ne era atteso uno");
     }
 
     /**
@@ -184,6 +215,169 @@
       const copy = JSON.stringify(data);
       aggregate4h(data, "UTC");
       assertEqual(JSON.stringify(data), copy, "dati originali");
+    });
+
+    section("candles.js — locateInCandles (aggancio delle operazioni)");
+
+    const berlin = () => "Europe/Berlin";
+    // Tre candele giornaliere Xetra: lun 2, mar 3, mer 4 novembre 2026 (09:00 Berlino = 08:00 UTC)
+    const daily = [2, 3, 4].map(d => candle(utc(2026, 11, d, 8), 1, 1, 1, 1, 0));
+
+    test("1D: acquisto alle 08:30 di Berlino va sulla candela dello stesso giorno", () => {
+      // 08:30 Berlino = 07:30 UTC, prima dell'orario della candela (08:00 UTC)
+      assertEqual(locateInCandles(daily, [utc(2026, 11, 3, 7, 30)], "1d", berlin, "Europe/Berlin"), [1], "indice");
+    });
+
+    test("1D: operazione di sabato va sull'ultima candela precedente (venerdì/ultimo giorno)", () => {
+      assertEqual(locateInCandles(daily, [utc(2026, 11, 7, 10)], "1d", berlin, "Europe/Berlin"), [2], "indice");
+    });
+
+    test("1D: operazione prima dell'inizio dello storico → -1", () => {
+      assertEqual(locateInCandles(daily, [utc(2026, 10, 30, 10)], "1d", berlin, "Europe/Berlin"), [-1], "indice");
+    });
+
+    test("1H: 15:32 va sulla candela delle 15:00", () => {
+      const hourly = [14, 15, 16].map(h => candle(utc(2026, 11, 2, h), 1, 1, 1, 1, 0));
+      assertEqual(locateInCandles(hourly, [utc(2026, 11, 2, 15, 32)], "1h", berlin, "Europe/Berlin"), [1], "indice");
+    });
+
+    test("1W: mercoledì va sulla candela della settimana (lunedì 00:00 Berlino = domenica 23:00 UTC)", () => {
+      const weekly = [candle(utc(2026, 11, 1, 23), 1, 1, 1, 1, 0), candle(utc(2026, 11, 8, 23), 1, 1, 1, 1, 0)];
+      assertEqual(locateInCandles(weekly, [utc(2026, 11, 4, 12), utc(2026, 11, 10, 12)], "1wk", berlin, "Europe/Berlin"),
+        [0, 1], "indici");
+    });
+
+    // ------------------------------------------------------------------
+    //  Test di pmc.js (casi richiesti dal §6.3 del brief)
+    // ------------------------------------------------------------------
+    section("pmc.js — calcolo del PMC");
+
+    /** Crea un'operazione di prova. */
+    function trade(id, side, date, qty, price, fees) {
+      return { id: id, symbol: "TEST", side: side, datetime: date + "T12:00:00+01:00", qty: qty, price: price, fees: fees || 0 };
+    }
+
+    test("Solo acquisti: PMC = media ponderata", () => {
+      const r = computePosition([
+        trade("a", "buy", "2026-01-10", 10, 100),
+        trade("b", "buy", "2026-02-10", 30, 120),
+      ]);
+      assertClose(r.qty, 40, "quantità");
+      assertClose(r.pmc, (10 * 100 + 30 * 120) / 40, "PMC"); // 115
+      assertClose(r.realized, 0, "utile realizzato");
+    });
+
+    test("L'ordine di inserimento non conta: conta la data", () => {
+      const r = computePosition([
+        trade("b", "sell", "2026-03-10", 5, 130),
+        trade("a", "buy", "2026-01-10", 10, 100),
+      ]);
+      assertClose(r.qty, 5, "quantità");
+      assertClose(r.realized, 5 * 30, "utile realizzato");
+    });
+
+    test("Acquisti e vendite: la vendita non cambia il PMC", () => {
+      const r = computePosition([
+        trade("a", "buy", "2026-01-10", 10, 100),
+        trade("b", "buy", "2026-02-10", 10, 120),
+        trade("c", "sell", "2026-03-10", 5, 130),
+      ]);
+      assertClose(r.pmc, 110, "PMC");
+      assertClose(r.qty, 15, "quantità");
+      assertClose(r.realized, 5 * (130 - 110), "utile realizzato");
+      assertClose(r.cost, 110 * 15, "costo residuo");
+    });
+
+    test("Chiusura e riapertura: il nuovo ciclo riparte da zero", () => {
+      const r = computePosition([
+        trade("a", "buy", "2026-01-10", 10, 100),
+        trade("b", "sell", "2026-02-10", 10, 150),
+        trade("c", "buy", "2026-03-10", 4, 200),
+      ]);
+      assertClose(r.qty, 4, "quantità");
+      assertClose(r.pmc, 200, "PMC del nuovo ciclo");
+      assertClose(r.realized, 10 * 50, "utile del primo ciclo");
+      assertClose(r.steps[1].pmc, 0, "PMC azzerato alla chiusura");
+    });
+
+    test("Commissioni incluse nel PMC (esempio del commento di pmc.js)", () => {
+      const r = computePosition([
+        trade("a", "buy", "2026-01-10", 10, 100, 1),
+        trade("b", "buy", "2026-02-10", 10, 120, 1),
+        trade("c", "sell", "2026-03-10", 5, 130, 1),
+      ]);
+      assertClose(r.steps[0].pmc, 100.1, "PMC dopo il primo acquisto");
+      assertClose(r.pmc, 110.1, "PMC");
+      assertClose(r.realized, 5 * (130 - 110.1) - 1, "utile realizzato");
+    });
+
+    test("Commissioni escluse dal PMC: pesano sull'utile realizzato", () => {
+      const r = computePosition([
+        trade("a", "buy", "2026-01-10", 10, 100, 1),
+        trade("b", "sell", "2026-02-10", 10, 110, 1),
+      ], { includeFees: false });
+      assertClose(r.steps[0].pmc, 100, "PMC senza commissioni");
+      assertClose(r.realized, 10 * 10 - 1 - 1, "utile al netto di tutte le commissioni");
+    });
+
+    test("Vendita oltre la quantità posseduta → errore", () => {
+      assertThrows(() => computePosition([
+        trade("a", "buy", "2026-01-10", 10, 100),
+        trade("b", "sell", "2026-02-10", 11, 120),
+      ]), PmcError);
+    });
+
+    test("Vendita PRIMA dell'acquisto (per data) → errore", () => {
+      assertThrows(() => computePosition([
+        trade("a", "buy", "2026-02-10", 10, 100),
+        trade("b", "sell", "2026-01-10", 5, 120),
+      ]), PmcError);
+    });
+
+    test("Quantità decimali (crypto): vendere tutto chiude la posizione", () => {
+      const r = computePosition([
+        trade("a", "buy", "2026-01-10", 0.1, 50000),
+        trade("b", "buy", "2026-01-11", 0.2, 60000),
+        trade("c", "sell", "2026-01-12", 0.3, 70000),
+      ]);
+      assertClose(r.qty, 0, "quantità");
+      assertClose(r.pmc, 0, "PMC");
+    });
+
+    test("previewTrade: anteprima del nuovo PMC senza salvare", () => {
+      const list = [trade("a", "buy", "2026-01-10", 10, 100)];
+      const p = previewTrade(list, trade("new", "buy", "2026-02-10", 10, 200));
+      assertClose(p.before.pmc, 100, "PMC prima");
+      assertClose(p.after.pmc, 150, "PMC dopo");
+      assertEqual(list.length, 1, "l'elenco originale non cambia");
+    });
+
+    test("previewTrade: modifica di un'operazione esistente (stesso id)", () => {
+      const list = [trade("a", "buy", "2026-01-10", 10, 100), trade("b", "buy", "2026-02-10", 10, 200)];
+      const p = previewTrade(list, trade("b", "buy", "2026-02-10", 10, 300));
+      assertClose(p.after.pmc, 200, "PMC dopo la modifica");
+      assertClose(p.after.qty, 20, "quantità (non duplicata)");
+    });
+
+    // ------------------------------------------------------------------
+    //  Test di format.js
+    // ------------------------------------------------------------------
+    section("format.js — numeri e date scritti dall'utente");
+
+    test("parseDecimal: virgola, punto e migliaia", () => {
+      assertEqual([parseDecimal("212,40"), parseDecimal("212.40"), parseDecimal("1.234,50"), parseDecimal(" 5 ")],
+        [212.4, 212.4, 1234.5, 5], "valori");
+    });
+
+    test("parseDecimal: testo non valido → NaN", () => {
+      assertEqual([parseDecimal(""), parseDecimal("abc"), parseDecimal("12a")].map(Number.isNaN), [true, true, true], "NaN");
+    });
+
+    test("toLocalIso: formato ISO con fuso orario, rileggibile", () => {
+      const d = new Date(2026, 10, 20, 15, 32); // 20/11/2026 15:32 ora locale
+      const iso = toLocalIso(d);
+      assertEqual(/^2026-11-20T15:32:00[+-]\d\d:\d\d$/.test(iso), true, "formato " + iso);
+      assertEqual(Date.parse(iso), d.getTime(), "stesso istante");
     });
 
     // ------------------------------------------------------------------

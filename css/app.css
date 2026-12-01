@@ -319,3 +319,99 @@ body[data-view="chart"] .tab-chart { color: var(--accent); }
 .result:empty { display: none; } /* nessun esito da mostrare: niente spazio vuoto */
 .result.ok { color: var(--up); }
 .result.error { color: var(--down); }
+
+/* ---------------------------------------------------------------- operazioni sul grafico */
+/* Riga della posizione sotto le informazioni: "5 · PMC 198,35 € · +123,45 € (+5,2%) ›" */
+.info-position { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 2px; }
+.position-btn {
+  padding: 0; border: none; background: none; cursor: pointer;
+  color: var(--text); font: inherit; font-size: 13px; text-align: left;
+}
+.position-btn:hover { text-decoration: underline; }
+.info-position[hidden], .info-warning[hidden] { display: none; }
+.info-warning { color: var(--down); font-size: 12px; margin-top: 2px; }
+
+/* "Chip": piccolo interruttore a pillola (es. "PMC storico") */
+.chip {
+  padding: 1px 8px; border-radius: 10px; border: 1px solid var(--border);
+  background: none; color: var(--text-dim); font: inherit; font-size: 11px; cursor: pointer;
+}
+.chip.active { border-color: var(--accent); color: #8ab4ff; background: rgba(41, 98, 255, 0.15); }
+
+/* Pulsante "+" rotondo e fisso in basso a destra (Floating Action Button) */
+.fab {
+  position: absolute; right: 16px; bottom: 44px; z-index: 4;
+  width: 52px; height: 52px; border-radius: 50%; border: none;
+  background: var(--accent); color: #fff; font-size: 30px; line-height: 1; cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+}
+.fab:hover { filter: brightness(1.1); }
+/* Sul grafico il "+" sta a SINISTRA: a destra coprirebbe le candele più recenti */
+.chart-wrap .fab { right: auto; left: 16px; }
+.watchlist-view { position: relative; }
+.watchlist-view .fab { bottom: 16px; }
+/* Spazio in fondo alla lista, così il "+" non copre le ultime righe */
+.watchlist-view .watchlist-rows { padding-bottom: 80px; }
+
+/* ---------------------------------------------------------------- watchlist: riga della posizione */
+.wl-position { font-size: 12px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wl-pl { font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* ---------------------------------------------------------------- form operazione */
+.trade-form { display: flex; flex-direction: column; gap: 12px; }
+.field { display: flex; flex-direction: column; gap: 4px; flex: 1 1 0; min-width: 0; }
+.field > span { font-size: 13px; color: var(--text-dim); }
+.field input, .field select { width: 100%; }
+.field-row { display: flex; gap: 10px; }
+select, input[type="date"], input[type="time"] {
+  min-height: 36px; padding: 0 8px;
+  border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--bg); color: var(--text); font: inherit; font-size: 16px;
+  color-scheme: dark; /* calendario e orologio del browser in versione scura */
+}
+.link-btn {
+  margin-left: 6px; padding: 0; border: none; background: none;
+  color: var(--accent); font: inherit; font-size: 12px; cursor: pointer; text-decoration: underline;
+}
+/* Interruttore grande Compra / Vendi */
+.side-toggle-group { display: flex; gap: 8px; }
+.side-btn {
+  flex: 1 1 0; min-height: 44px; border-radius: var(--radius);
+  border: 1px solid var(--border); background: var(--bg); color: var(--text-dim);
+  font: inherit; font-size: 16px; font-weight: 700; cursor: pointer;
+}
+.side-buy.active { background: var(--up); border-color: var(--up); color: #fff; }
+.side-sell.active { background: var(--down); border-color: var(--down); color: #fff; }
+.btn-buy { background: var(--up); border-color: var(--up); color: #fff; }
+.btn-sell { background: var(--down); border-color: var(--down); color: #fff; }
+.btn-save { flex: 1 1 auto; min-height: 44px; font-size: 16px; font-weight: 600; }
+.trade-actions .btn-danger { min-height: 44px; }
+.trade-preview {
+  padding: 10px 12px; border-radius: var(--radius); background: var(--bg);
+  font-size: 14px; line-height: 1.6; color: var(--text-dim);
+}
+.trade-preview b { color: var(--text); font-weight: 600; }
+.trade-preview .up { color: var(--up); }
+.trade-preview .down { color: var(--down); }
+.trade-preview.error { color: var(--down); background: rgba(239, 83, 80, 0.1); }
+.check { display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
+.check input { width: 18px; height: 18px; accent-color: var(--accent); }
+
+/* ---------------------------------------------------------------- elenco operazioni */
+.position-summary {
+  display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0 0 12px;
+  font-size: 14px; font-variant-numeric: tabular-nums;
+}
+.position-summary dt { color: var(--text-dim); }
+.position-summary dd { margin: 0; text-align: right; }
+.trades { list-style: none; margin: 12px 0 0; padding: 0; }
+.trade-row {
+  width: 100%; display: grid; grid-template-columns: auto 1fr; column-gap: 10px; row-gap: 2px;
+  padding: 10px 4px; border: none; border-bottom: 1px solid var(--border);
+  background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer;
+}
+.trade-row:hover { background: var(--bg); }
+.trade-side { font-weight: 700; font-size: 13px; }
+.trade-main { font-variant-numeric: tabular-nums; text-align: right; }
+.trade-date, .trade-extra { font-size: 12px; color: var(--text-dim); }
+.trade-extra { text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

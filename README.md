@@ -20,10 +20,12 @@ Progetto in sviluppo. Le istruzioni complete di installazione arriveranno in `do
 | `js/ui-symbol-sheet.js` | scheda dello strumento: storico integrativo, posizione, rimozione |
 | `js/ui-sheet.js` | pannello dal basso ("bottom sheet") e avvisi brevi |
 | `js/ui-settings.js` | vista Impostazioni (Worker, export/import della watchlist) |
-| `js/store.js` | watchlist (formato `symbols.json`, §6.1) salvata nel browser |
+| `js/store.js` | watchlist (formato `symbols.json`, §6.1) e operazioni (`trades.json`, §6.2) salvate nel browser |
+| `js/pmc.js` | calcolo del PMC (costo medio ponderato), modulo puro e testato |
+| `js/ui-trade-form.js` | form delle operazioni (nuova, modifica, elimina) ed elenco per strumento |
 | `js/chart.js` | disegno del grafico con Lightweight Charts |
 | `js/api-market.js` | chiamate al Worker (dati di mercato) |
-| `js/candles.js` | calcoli sulle candele (aggregazione 4H), modulo puro e testato |
+| `js/candles.js` | calcoli sulle candele (aggregazione 4H, aggancio delle operazioni), modulo puro e testato |
 | `js/config.js` | impostazioni salvate nel browser (`localStorage`) |
 | `js/format.js` | numeri e date in formato italiano |
 | `tests.html` | test automatici eseguiti nel browser |
