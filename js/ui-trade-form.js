@@ -6,8 +6,9 @@
  *  A COSA SERVE
  *  ------------
  *  - openTradeForm(): pannello dal basso per registrare (o modificare) un
- *    acquisto o una vendita: strumento, Compra/Vendi, data e ora, quantità,
- *    prezzo, commissioni, nota. Mentre si scrive mostra l'ANTEPRIMA
+ *    acquisto o una vendita SULLO STRUMENTO APERTO (come TradingView: prima
+ *    si sceglie lo strumento dalla watchlist, poi si preme "+"): Compra/Vendi,
+ *    data e ora, quantità, prezzo, commissioni, nota. Mentre si scrive mostra l'ANTEPRIMA
  *    ("nuovo PMC: …") e blocca le vendite oltre la quantità posseduta.
  *  - openTradeList(): pannello con il riepilogo della posizione e l'elenco
  *    delle operazioni di uno strumento (tutte, o solo quelle di una candela);
@@ -16,12 +17,12 @@
  *  COME SI COLLEGA AL RESTO
  *  ------------------------
  *  - salva con store.js (saveTrade / deleteTrade), che ricontrolla tutto con pmc.js;
- *  - aperto dal pulsante "+" (ui-chart.js, ui-watchlist.js), dalla riga della
- *    posizione sul grafico e dal tocco su una candela con operazioni.
+ *  - aperto dal pulsante "+" del grafico (ui-chart.js), dal riepilogo delle
+ *    operazioni e dal tocco su una candela con operazioni.
  * ============================================================================
  */
 
-import { getSymbols, findById, getTrades, getPosition, saveTrade, deleteTrade } from "./store.js";
+import { findById, getTrades, getPosition, saveTrade, deleteTrade } from "./store.js";
 import { computePosition, previewTrade, sortTrades, tradeTime, PmcError } from "./pmc.js";
 import { getConfig } from "./config.js";
 import { getQuotes } from "./api-market.js";
@@ -35,10 +36,13 @@ import {
 /**
  * Apre il form di un'operazione.
  *
- * @param {object} [options]
- * @param {string} [options.symbolId]      Strumento preselezionato (id della watchlist).
+ * Lo strumento è fisso: quello indicato da symbolId (o pendingSymbol), oppure
+ * quello dell'operazione da modificare.
+ *
+ * @param {object} options
+ * @param {string} [options.symbolId]      Strumento (id della watchlist).
  * @param {object} [options.pendingSymbol] Simbolo aperto sul grafico ma NON ancora in
- *        watchlist: { symbol, name, exchangeName }. Se scelto, al salvataggio
+ *        watchlist: { symbol, name, exchangeName, currency }. Al salvataggio
  *        viene aggiunto alla watchlist.
  * @param {object} [options.trade]         Operazione da modificare (se assente: nuova).
  * @param {number} [options.defaultPrice]  Prezzo proposto (es. ultima chiusura del grafico).
@@ -47,8 +51,15 @@ import {
 export function openTradeForm(options) {
   const opts = options || {};
   const editing = opts.trade || null;
-  const symbols = getSymbols();
-  const PENDING = "__pending__"; // valore speciale della tendina per pendingSymbol
+  // Strumento su cui si registra: fisso per tutta la vita del pannello.
+  const entry = findById(editing ? editing.symbol : opts.symbolId);
+  const pending = !entry && opts.pendingSymbol ? opts.pendingSymbol : null;
+  if (!entry && !pending) {
+    showToast("Apri prima uno strumento dalla watchlist.");
+    return;
+  }
+  const symbolLabel = entry ? entry.id : pending.symbol;
+  const symbolName = entry ? (entry.name || entry.yahoo) : (pending.name || "");
 
   // Valori iniziali dei campi.
   let side = editing ? editing.side : "buy";
@@ -63,10 +74,10 @@ export function openTradeForm(options) {
   body.className = "trade-form";
   body.autocomplete = "off";
   body.innerHTML = `
-    <label class="field">
-      <span>Strumento</span>
-      <select name="symbol" ${editing ? "disabled" : ""}></select>
-    </label>
+    <p class="trade-symbol">
+      <b>${escapeHtml(symbolLabel)}</b> <span>${escapeHtml(symbolName)}</span>
+      ${pending ? `<small>· verrà aggiunto alla watchlist</small>` : ""}
+    </p>
 
     <div class="side-toggle-group" role="group" aria-label="Tipo di operazione">
       <button type="button" class="side-btn side-buy" data-side="buy">Compra</button>
@@ -120,28 +131,6 @@ export function openTradeForm(options) {
   const allBtn = body.querySelector(".all-btn");
   const priceCur = body.querySelector(".price-cur");
 
-  // Tendina degli strumenti.
-  for (const s of symbols) {
-    f.symbol.appendChild(new Option(`${s.id} — ${s.name || s.yahoo}`, s.id));
-    // new Option(testo, valore) crea una voce <option> della tendina.
-  }
-  if (opts.pendingSymbol && !symbols.some(s => s.yahoo === opts.pendingSymbol.symbol)) {
-    f.symbol.appendChild(new Option(`${opts.pendingSymbol.symbol} (verrà aggiunto alla watchlist)`, PENDING));
-  }
-  if (f.symbol.options.length === 0) {
-    // Nessuno strumento: il form non ha senso.
-    body.innerHTML = `<p class="hint">Aggiungi prima uno strumento alla watchlist (pulsante +).</p>`;
-    openSheet({ title: "Nuova operazione", body: body });
-    return;
-  }
-  if (editing) {
-    f.symbol.value = editing.symbol;
-  } else if (opts.symbolId) {
-    f.symbol.value = opts.symbolId;
-  } else if (opts.pendingSymbol) {
-    f.symbol.value = PENDING;
-  }
-
   f.date.value = dateValue;
   f.time.value = timeValue;
   if (editing) {
@@ -165,10 +154,6 @@ export function openTradeForm(options) {
       update();
     });
   });
-  f.symbol.addEventListener("change", () => {
-    if (!editing) suggestDefaults();
-    update();
-  });
   // "input" scatta a ogni carattere: l'anteprima si aggiorna mentre si scrive.
   for (const name of ["date", "time", "qty", "price", "fees"]) {
     f[name].addEventListener("input", update);
@@ -189,10 +174,10 @@ export function openTradeForm(options) {
     saveBtn.disabled = true;
     try {
       let trade = result.trade;
-      if (f.symbol.value === PENDING) {
+      if (pending) {
         // Il simbolo del grafico non era in watchlist: lo aggiungo ora.
-        const entry = await addFromSearchResult(opts.pendingSymbol, null);
-        trade = { ...trade, symbol: entry.id };
+        const added = await addFromSearchResult(pending, null);
+        trade = { ...trade, symbol: added.id };
       }
       saveTrade(trade);
       sheet.close();
@@ -226,15 +211,14 @@ export function openTradeForm(options) {
   // --- Funzioni interne ---------------------------------------------------------
 
   /**
-   * Strumento attualmente scelto nella tendina.
+   * Lo strumento del pannello.
    * @returns {{id: string|null, yahoo: string, currency: string|null}}
    */
   function currentSymbol() {
-    if (f.symbol.value === PENDING) {
-      return { id: null, yahoo: opts.pendingSymbol.symbol, currency: opts.pendingSymbol.currency || "EUR" };
+    if (pending) {
+      return { id: null, yahoo: pending.symbol, currency: pending.currency || "EUR" };
     }
-    const s = findById(f.symbol.value) || {};
-    return { id: s.id, yahoo: s.yahoo, currency: s.currency };
+    return { id: entry.id, yahoo: entry.yahoo, currency: entry.currency };
   }
 
   /**
@@ -264,7 +248,7 @@ export function openTradeForm(options) {
       f.fees.value = last && last.fees ? toInputNumber(Number(last.fees)) : "";
     }
     if (priceTouched) return;
-    if (opts.defaultPrice != null && (sym.id === opts.symbolId || f.symbol.value === PENDING)) {
+    if (opts.defaultPrice != null) {
       f.price.value = toInputNumber(opts.defaultPrice);
       update();
       return;
@@ -273,7 +257,7 @@ export function openTradeForm(options) {
     try {
       const quotes = await getQuotes([sym.yahoo]);
       const q = quotes.get(sym.yahoo);
-      if (q && q.price != null && !priceTouched && currentSymbol().yahoo === sym.yahoo) {
+      if (q && q.price != null && !priceTouched) {
         f.price.value = toInputNumber(q.price);
         update();
       }

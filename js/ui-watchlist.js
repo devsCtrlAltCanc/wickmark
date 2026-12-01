@@ -24,7 +24,6 @@ import { getSymbols, getPosition, SYMBOLS_CHANGED, TRADES_CHANGED } from "./stor
 import { getQuotes } from "./api-market.js";
 import { getWorkerUrl } from "./config.js";
 import { openSymbolSearch } from "./ui-symbol-search.js";
-import { openTradeForm } from "./ui-trade-form.js";
 import { formatNumber, formatPercent, formatQty, formatSigned, currencySymbol, escapeHtml } from "./format.js";
 
 /** Ogni quanti millisecondi aggiornare i prezzi. */
@@ -41,17 +40,6 @@ export function renderWatchlistView(root) {
   section.className = "watchlist-view";
   root.appendChild(section);
   const panel = createWatchlistPanel(section, { activeSymbol: null });
-
-  // Pulsante "+" fisso: nuova operazione (lo strumento si sceglie nel form).
-  const fab = document.createElement("button");
-  fab.type = "button";
-  fab.className = "fab";
-  fab.setAttribute("aria-label", "Nuova operazione");
-  fab.title = "Nuova operazione";
-  fab.textContent = "+";
-  fab.addEventListener("click", () => openTradeForm({}));
-  section.appendChild(fab);
-
   return () => panel.destroy();
 }
 

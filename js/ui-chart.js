@@ -100,9 +100,19 @@ export function renderChartView(root, params) {
             <span class="info-name"></span>
           </div>
           <div class="info-lines"></div>
+          <!-- Riga della posizione: tutta toccabile (apre riepilogo e operazioni);
+               a destra l'interruttore del PMC storico (icona a gradini). -->
           <div class="info-position" hidden>
-            <button type="button" class="position-btn" title="Operazioni e riepilogo"></button>
-            <button type="button" class="chip pmc-history-btn" title="Mostra/nascondi il PMC nel tempo">PMC storico</button>
+            <button type="button" class="position-btn" title="Riepilogo e operazioni">
+              <span class="position-text"></span>
+              <svg class="chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none"
+                   stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="9 6 15 12 9 18"/></svg>
+            </button>
+            <button type="button" class="icon-btn pmc-history-btn">
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor"
+                   stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">
+                <polyline points="3 18 8 18 8 13 14 13 14 8 21 8"/></svg>
+            </button>
           </div>
           <div class="info-warning" hidden></div>
           <div class="info-ohlc"></div>
@@ -131,6 +141,7 @@ export function renderChartView(root, params) {
   const elMessage = root.querySelector(".chart-message");
   const elPosition = root.querySelector(".info-position");
   const positionBtn = root.querySelector(".position-btn");
+  const positionText = root.querySelector(".position-text");
   const historyBtn = root.querySelector(".pmc-history-btn");
   const elWarning = root.querySelector(".info-warning");
 
@@ -450,6 +461,13 @@ export function renderChartView(root, params) {
     });
     const decimals = typeof lastData.priceHint === "number" ? lastData.priceHint : 2;
     const markers = [];
+    // Pallino al prezzo esatto di ogni singola operazione (dentro la candela).
+    sorted.forEach((t, i) => {
+      if (indexes[i] >= 0) {
+        markers.push({ index: indexes[i], side: t.side, price: Number(t.price) });
+      }
+    });
+    // Freccia con testo per ogni gruppo (candela + lato).
     for (const g of groups.values()) {
       // .values() restituisce i valori della Map (come Dictionary.Values in C#).
       markers.push({
@@ -488,14 +506,16 @@ export function renderChartView(root, params) {
     if (pos.qty > 0) {
       const pl = (last - pos.pmc) * pos.qty;
       const plPct = (last / pos.pmc - 1) * 100;
-      positionBtn.innerHTML =
+      positionText.innerHTML =
         `${formatQty(pos.qty)} · PMC ${formatNumber(pos.pmc, decimals)} ${escapeHtml(currencySymbol(cur))} · ` +
-        `<span class="${pl >= 0 ? "up" : "down"}">${formatSigned(pl, cur)} (${formatPercent(plPct)})</span> ›`;
+        `<span class="${pl >= 0 ? "up" : "down"}">${formatSigned(pl, cur)} (${formatPercent(plPct)})</span>`;
     } else {
-      positionBtn.innerHTML = `Posizione chiusa · realizzato <span class="${pos.realized >= 0 ? "up" : "down"}">` +
-        `${formatSigned(pos.realized, cur)}</span> ›`;
+      positionText.innerHTML = `Posizione chiusa · realizzato <span class="${pos.realized >= 0 ? "up" : "down"}">` +
+        `${formatSigned(pos.realized, cur)}</span>`;
     }
     historyBtn.classList.toggle("active", showHistory);
+    historyBtn.title = showHistory ? "Nascondi il PMC storico" : "Mostra il PMC storico";
+    historyBtn.setAttribute("aria-label", historyBtn.title);
     elPosition.hidden = false;
 
     // 6) Avviso forte (§4.2 B): operazioni prima dell'inizio delle candele.

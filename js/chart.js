@@ -12,9 +12,11 @@
  *    - orari mostrati nell'ora del dispositivo (vedi toDisplayTime).
  *  Disegna anche ciò che riguarda le operazioni (calcolato da ui-chart.js):
  *    - i MARKER: freccia verde sotto la candela per gli acquisti, rossa sopra
- *      per le vendite, con testo "B 5 @ 212,40";
+ *      per le vendite, con testo "B 5 @ 212,40", più un pallino al prezzo
+ *      esatto di ogni operazione (dentro la candela);
  *    - la LINEA DEL PMC: orizzontale tratteggiata con l'etichetta "PMC";
- *    - il PMC STORICO (facoltativo): linea a gradini con il PMC nel tempo.
+ *    - il PMC STORICO (facoltativo): linea a gradini con il PMC nel tempo,
+ *      azzurra con un'ombra sfumata sotto, per distinguerla dalla linea PMC.
  *
  *  COME SI COLLEGA AL RESTO
  *  ------------------------
@@ -36,7 +38,7 @@
 import {
   createChart,
   CandlestickSeries,
-  LineSeries,
+  AreaSeries,
   LineStyle,
   LineType,
   createSeriesMarkers,
@@ -63,7 +65,9 @@ const COLORS = {
   buy: "#26a69a",                         // marker di acquisto
   sell: "#ef5350",                        // marker di vendita
   pmc: "#2962ff",                         // linea del PMC (blu TradingView)
-  pmcHistory: "rgba(41, 98, 255, 0.7)",   // linea a gradini del PMC storico
+  pmcHistory: "rgba(130, 170, 255, 0.55)",     // PMC storico: linea azzurra tenue
+  pmcHistoryTop: "rgba(41, 98, 255, 0.16)",     //   sfumatura: più intensa vicino alla linea...
+  pmcHistoryBottom: "rgba(41, 98, 255, 0.0)",   //   ...e trasparente verso il basso
 };
 
 /**
@@ -143,9 +147,13 @@ export class WickChart {
     // poi basta chiamare setMarkers([...]) con l'elenco aggiornato.
     this.markers = createSeriesMarkers(this.series, []);
 
-    // --- PMC storico: linea a gradini (WithSteps), nascosta all'inizio ----
-    this.pmcHistory = this.chart.addSeries(LineSeries, {
-      color: COLORS.pmcHistory,
+    // --- PMC storico: area a gradini (WithSteps) con sfumatura, nascosta all'inizio.
+    // AreaSeries = linea con la zona sottostante colorata da topColor (in alto)
+    // a bottomColor (in basso): ne risulta una sfumatura di blu.
+    this.pmcHistory = this.chart.addSeries(AreaSeries, {
+      lineColor: COLORS.pmcHistory,
+      topColor: COLORS.pmcHistoryTop,
+      bottomColor: COLORS.pmcHistoryBottom,
       lineWidth: 1,
       lineType: LineType.WithSteps,
       priceLineVisible: false,       // niente linea dell'ultimo valore
@@ -244,8 +252,9 @@ export class WickChart {
    * I calcoli (quale candela, quale PMC) li fa ui-chart.js: qui si disegna.
    *
    * @param {object|null} overlay  null = niente da disegnare; altrimenti:
-   * @param {Array<object>} overlay.markers  [{ index, side: "buy"|"sell", text }]
-   *        index = posizione della candela in data.candles.
+   * @param {Array<object>} overlay.markers  [{ index, side: "buy"|"sell", text?, price? }]
+   *        index = posizione della candela in data.candles. Con "text" è una
+   *        freccia sopra/sotto la candela; con "price" è un pallino a quel prezzo.
    * @param {number|null}   overlay.pmc      PMC attuale (null = posizione chiusa).
    * @param {Array<number|null>} overlay.history  PMC in vigore su ogni candela
    *        (stesso indice di data.candles); null = nessuna posizione aperta.
@@ -272,13 +281,19 @@ export class WickChart {
         const time = this.displayTimes[m.index];
         if (time == null) continue;
         const isBuy = m.side === "buy";
-        markers.push({
-          time: time,
-          position: isBuy ? "belowBar" : "aboveBar", // acquisti sotto, vendite sopra
-          shape: isBuy ? "arrowUp" : "arrowDown",
-          color: isBuy ? COLORS.buy : COLORS.sell,
-          text: m.text,
-        });
+        const color = isBuy ? COLORS.buy : COLORS.sell;
+        if (m.price != null) {
+          // Pallino piccolo esattamente al prezzo dell'operazione.
+          markers.push({ time: time, position: "atPriceMiddle", price: m.price, shape: "circle", color: color, size: 0.5 });
+        } else {
+          markers.push({
+            time: time,
+            position: isBuy ? "belowBar" : "aboveBar", // acquisti sotto, vendite sopra
+            shape: isBuy ? "arrowUp" : "arrowDown",
+            color: color,
+            text: m.text,
+          });
+        }
       }
       markers.sort((a, b) => a.time - b.time);
     }
