@@ -7,8 +7,7 @@
  *  ------------
  *  Disegna le candele ricevute dal Worker con l'aspetto di TradingView (tema
  *  scuro). Si occupa anche di:
- *    - candele SBIADITE per la parte "tappabuchi" e linea verticale
- *      "da qui: XETRA" dove inizia la quotazione principale (§4.2 B);
+ *    - candele SBIADITE per la parte "tappabuchi" (§4.2 B);
  *    - prezzi in formato italiano (virgola decimale);
  *    - orari mostrati nell'ora del dispositivo (vedi toDisplayTime).
  *  Più avanti (milestone 4) qui arriveranno i marker delle operazioni e la
@@ -87,7 +86,9 @@ export class WickChart {
         background: { color: COLORS.background },
         textColor: COLORS.text,
         fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
-        attributionLogo: true, // piccolo logo TradingView: richiesto dalla licenza
+        // Niente logo TradingView sul grafico: la licenza chiede di citare
+        // TradingView, e lo facciamo nelle Impostazioni (sezione Informazioni).
+        attributionLogo: false,
       },
       grid: {
         vertLines: { color: COLORS.grid },
@@ -127,24 +128,9 @@ export class WickChart {
       lines: [],
     });
 
-    // --- Linea verticale "da qui: XETRA" (un semplice <div> sopra il grafico)
-    // La libreria non ha linee verticali già pronte: ne posizioniamo una noi,
-    // calcolando la coordinata x della candela con timeToCoordinate().
-    this.switchLine = document.createElement("div");
-    this.switchLine.className = "chart-switch-line";
-    this.switchLine.hidden = true;
-    this.switchLabel = document.createElement("span");
-    this.switchLine.appendChild(this.switchLabel);
-    container.appendChild(this.switchLine);
-
-    // Quando l'utente scorre o zooma, o la finestra cambia dimensione, la
-    // linea va riposizionata. "subscribe..." registra una funzione da
-    // richiamare a ogni evento (come "+=" su un evento in C#).
-    const reposition = () => this.positionSwitchLine();
-    this.chart.timeScale().subscribeVisibleLogicalRangeChange(reposition);
-    this.chart.timeScale().subscribeSizeChange(reposition);
-
     // Mirino: segnalo all'esterno quale candela è sotto il dito/mouse.
+    // "subscribe..." registra una funzione da richiamare a ogni evento
+    // (come "+=" su un evento in C#).
     this.chart.subscribeCrosshairMove(param => {
       if (!this.handlers.onHover) return;
       const original = param.time != null ? this.originalByDisplayTime.get(param.time) : null;
@@ -204,23 +190,7 @@ export class WickChart {
       lines: [{ text: data.symbol, color: COLORS.watermark, fontSize: 48, fontStyle: "bold" }],
     });
 
-    // Linea "da qui: XETRA".
-    if (data.gapFill && data.primaryFrom != null) {
-      // Cerco l'orario "mostrato" della prima candela principale.
-      this.switchTime = null;
-      for (const [displayTime, original] of this.originalByDisplayTime) {
-        if (original.time === data.primaryFrom) {
-          this.switchTime = displayTime;
-          break;
-        }
-      }
-      this.switchLabel.textContent = "da qui: " + (data.exchangeName || data.symbol);
-    } else {
-      this.switchTime = null;
-    }
-
     this.showRecent();
-    this.positionSwitchLine();
   }
 
   /**
@@ -230,7 +200,6 @@ export class WickChart {
    */
   destroy() {
     this.chart.remove();
-    this.switchLine.remove();
   }
 
   /**
@@ -252,28 +221,6 @@ export class WickChart {
     // "Logical range": posizioni delle candele (0 = la prima). Mostro le
     // ultime "bars" candele più 3 posizioni vuote a destra.
     this.chart.timeScale().setVisibleLogicalRange({ from: count - bars, to: count + 3 });
-  }
-
-  /**
-   * Sposta la linea verticale "da qui: XETRA" sulla candela giusta, oppure la
-   * nasconde se non serve o se la candela è fuori dallo schermo.
-   *
-   * @returns {void}
-   */
-  positionSwitchLine() {
-    if (this.switchTime == null) {
-      this.switchLine.hidden = true;
-      return;
-    }
-    const x = this.chart.timeScale().timeToCoordinate(this.switchTime);
-    if (x == null) {
-      this.switchLine.hidden = true; // candela non visibile
-      return;
-    }
-    this.switchLine.hidden = false;
-    // Sposto la linea a metà fra la candela principale e quella precedente.
-    const spacing = this.chart.timeScale().options().barSpacing;
-    this.switchLine.style.left = Math.round(x - spacing / 2) + "px";
   }
 
   /**

@@ -94,3 +94,20 @@ export function formatDateTime(unixSeconds) {
     day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
   });
 }
+
+/**
+ * Rende sicuro un testo prima di inserirlo come HTML: trasforma i caratteri
+ * speciali (< > & " ') nei loro codici, così un nome strano ricevuto da Yahoo
+ * non può "iniettare" codice nella pagina.
+ *
+ * @param {*} value  Valore da mostrare.
+ * @returns {string} Testo sicuro.
+ */
+export function escapeHtml(value) {
+  return String(value == null ? "" : value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}

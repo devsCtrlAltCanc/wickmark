@@ -173,6 +173,21 @@ Ricerca per ISIN, ticker o nome. Risposta: `{ "query": "...", "results": [ { "sy
 ### `GET /quote?symbols=A,B,C`
 Fino a 25 simboli. Risposta: `{ "quotes": [ { "symbol", "name", "currency", "price", "previousClose", "change", "changePercent", "time" } ], "errors": [ { "symbol", "error" } ] }`.
 
+### `GET /gapfill-candidates?symbol=0P0.DE`
+Propone i possibili "tappabuchi" per un simbolo con storico corto, ordinati per affidabilità.
+Cerca su Yahoo il nome dello strumento, tiene azioni ed ETF con uno storico **più lungo** e, per
+ognuno, calcola l'affidabilità: nei 6 mesi recenti, % di giorni in cui la chiusura del simbolo
+principale cade fra minimo e massimo della candela del candidato (convertita in EUR se serve).
+```json
+{ "symbol": "0P0.DE", "name": "Galaxy Digital Inc.", "currency": "EUR", "firstTradeDate": 1793347200,
+  "candidates": [ { "symbol": "GLXY", "name": "Galaxy Digital", "exchangeName": "NasdaqGS", "type": "EQUITY",
+                    "currency": "USD", "fx": "EURUSD=X", "firstTradeDate": 1747402200,
+                    "reliability": 100, "overlapDays": 20, "nameMatch": true } ] }
+```
+`nameMatch: false` = il nome è diverso da quello dello strumento: può essere un ticker riusato da
+un'altra società (caso reale: `0P0.SG`, storico dal 2021 di "Aerie Pharmaceuticals"). A parità di
+affidabilità questi candidati vanno in fondo.
+
 ### Errori
 Sempre JSON, con lo status HTTP corretto:
 ```json

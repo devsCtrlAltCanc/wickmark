@@ -12,12 +12,19 @@
  *  -------------------------------------
  *  L'app è una sola pagina (index.html). Per avere più "schermate" usiamo la
  *  parte dell'indirizzo dopo il "#" (hash), che il browser NON invia al server:
- *    .../wickmark/#/chart?symbol=SXR8.DE   → vista grafico
- *    .../wickmark/#/settings               → vista impostazioni
+ *    .../wickmark/#/watchlist              → watchlist (schermata iniziale sul telefono)
+ *    .../wickmark/#/chart?symbol=SXR8.DE   → grafico
+ *    .../wickmark/#/settings               → impostazioni
  *  Quando l'hash cambia (link cliccato, tasto "indietro"), il browser genera
  *  l'evento "hashchange" e noi ridisegniamo la vista giusta.
  *  Vantaggio: funziona su GitHub Pages senza configurare nulla sul server, e
  *  il tasto "indietro" del telefono funziona da solo.
+ *
+ *  TELEFONO E PC
+ *  -------------
+ *  Come TradingView: sul telefono watchlist e grafico sono due schermate,
+ *  con le schede in basso per passare dall'una all'altro; sul PC (schermo
+ *  largo almeno 900 px) la watchlist sta a destra del grafico.
  *
  *  COME SI COLLEGA AL RESTO
  *  ------------------------
@@ -27,6 +34,7 @@
  */
 
 import { renderChartView } from "./ui-chart.js";
+import { renderWatchlistView } from "./ui-watchlist.js";
 import { renderSettingsView } from "./ui-settings.js";
 
 /**
@@ -34,18 +42,33 @@ import { renderSettingsView } from "./ui-settings.js";
  * Per aggiungere una schermata basta aggiungere una riga qui.
  */
 const ROUTES = {
+  "/watchlist": renderWatchlistView,
   "/chart": renderChartView,
   "/settings": renderSettingsView,
 };
 
-/** Vista mostrata se l'hash è vuoto o sconosciuto. */
-const DEFAULT_ROUTE = "/chart";
+/**
+ * "Media query": la stessa condizione che si usa nel CSS, ma letta da
+ * JavaScript. matches è true quando lo schermo è largo almeno 900 px.
+ */
+const wideScreen = window.matchMedia("(min-width: 900px)");
 
 /** Il contenitore in cui vengono disegnate le viste (<main id="view">). */
 const viewRoot = document.getElementById("view");
 
 /** Funzione di pulizia della vista corrente (null all'avvio). */
 let cleanupCurrentView = null;
+
+/**
+ * Vista da mostrare quando l'hash è vuoto o sconosciuto: sul telefono la
+ * watchlist (come la schermata iniziale di TradingView), sul PC il grafico
+ * (che ha già la watchlist a destra).
+ *
+ * @returns {string}
+ */
+function defaultRoute() {
+  return wideScreen.matches ? "/chart" : "/watchlist";
+}
 
 /**
  * Legge l'hash dell'indirizzo, sceglie la vista e la disegna.
@@ -57,10 +80,16 @@ function route() {
   //   → path = "/chart", query = "symbol=SXR8.DE"
   const hash = location.hash.replace(/^#/, "");
   const questionMark = hash.indexOf("?");
-  const path = questionMark >= 0 ? hash.slice(0, questionMark) : hash;
+  let path = questionMark >= 0 ? hash.slice(0, questionMark) : hash;
   const query = questionMark >= 0 ? hash.slice(questionMark + 1) : "";
 
-  const render = ROUTES[path] || ROUTES[DEFAULT_ROUTE];
+  if (!ROUTES[path]) {
+    path = defaultRoute();
+  }
+  // Sul PC la watchlist è già accanto al grafico: la schermata a sé non serve.
+  if (path === "/watchlist" && wideScreen.matches) {
+    path = "/chart";
+  }
 
   // Prima di disegnare la nuova vista "smonto" quella vecchia.
   if (cleanupCurrentView) {
@@ -69,10 +98,11 @@ function route() {
   }
   viewRoot.innerHTML = "";
 
-  // Segno nel <body> quale vista è attiva (il CSS può usarlo).
-  document.body.dataset.view = (ROUTES[path] ? path : DEFAULT_ROUTE).slice(1);
+  // Segno nel <body> quale vista è attiva: il CSS lo usa per evidenziare la
+  // scheda giusta in basso (es. body[data-view="chart"]).
+  document.body.dataset.view = path.slice(1);
 
-  cleanupCurrentView = render(viewRoot, new URLSearchParams(query));
+  cleanupCurrentView = ROUTES[path](viewRoot, new URLSearchParams(query));
 }
 
 // Ridisegno quando cambia l'hash, e una prima volta all'avvio.

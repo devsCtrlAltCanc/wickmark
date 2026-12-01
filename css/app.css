@@ -70,10 +70,14 @@ code { background: var(--bg-raised); padding: 1px 4px; border-radius: 3px; font-
   color: var(--text); text-decoration: none; font-weight: 600; font-size: 17px;
 }
 .icon-btn {
-  display: grid; place-items: center;
+  display: grid; place-items: center; flex: 0 0 auto;
   width: 40px; height: 40px; border-radius: var(--radius);
   color: var(--text-dim);
+  /* Quando è un <button> tolgo l'aspetto predefinito del browser (riquadro grigio) */
+  background: none; border: none; padding: 0; font: inherit; cursor: pointer;
 }
+button.icon-btn:hover { color: var(--text); background: var(--border); }
+button.icon-btn:disabled { opacity: 0.5; cursor: default; }
 .icon-btn:hover, body[data-view="settings"] .icon-btn { color: var(--text); background: var(--border); }
 
 #view { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
@@ -90,7 +94,7 @@ code { background: var(--bg-raised); padding: 1px 4px; border-radius: 3px; font-
 .btn:hover { border-color: var(--text-dim); }
 .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 
-input[type="text"], input[type="url"] {
+input[type="text"], input[type="url"], input[type="search"] {
   min-height: 36px; padding: 0 10px;
   border: 1px solid var(--border); border-radius: var(--radius);
   background: var(--bg); color: var(--text);
@@ -99,26 +103,35 @@ input[type="text"], input[type="url"] {
 input:focus { outline: none; border-color: var(--accent); }
 
 /* ---------------------------------------------------------------- vista grafico */
-.chart-view { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+/* Sul telefono: una colonna (grafico). Sul PC: grafico + watchlist a destra. */
+.chart-view { flex: 1 1 auto; min-height: 0; display: flex; }
+.chart-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.chart-side { display: none; }
 
 .toolbar {
-  display: flex; flex-wrap: wrap; gap: 8px;
-  padding: 8px;
+  display: flex; align-items: center; gap: 6px;
+  padding: 6px 8px;
   border-bottom: 1px solid var(--border);
 }
-/* La casella del simbolo si allunga fino a 360px; sotto i ~140px di spazio
-   i pulsanti dei timeframe vanno a capo su una seconda riga. */
-.symbol-form { display: flex; gap: 6px; flex: 1 1 140px; max-width: 360px; }
-.symbol-form .btn { padding: 0 10px; }
-/* width: 0 + flex: 1 → la casella occupa lo spazio rimasto ma può anche
-   restringersi (di suo una casella di testo ha una larghezza minima). */
-.symbol-form input { flex: 1 1 0; width: 0; min-width: 0; text-transform: uppercase; }
-.symbol-form input::placeholder { text-transform: none; }
+/* Pulsante del simbolo (come TradingView: si tocca per cambiare simbolo).
+   min-width: 0 + ellipsis → su schermi stretti il testo si accorcia con "…". */
+.symbol-btn {
+  display: flex; align-items: center; gap: 6px;
+  min-width: 0; min-height: 36px; padding: 0 10px;
+  border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--bg-raised); color: var(--text);
+  font: inherit; font-size: 15px; font-weight: 700; cursor: pointer;
+}
+.symbol-btn svg { flex: 0 0 auto; color: var(--text-dim); }
+.symbol-btn-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.star-btn { font-size: 20px; }
+.star-btn.starred { color: var(--warn); }
+.more-btn { font-size: 20px; font-weight: 700; }
 
 /* Pulsanti dei timeframe "attaccati" fra loro (segmented control) */
 .tf-group { display: flex; flex: 0 0 auto; margin-left: auto; }
 .tf-btn {
-  min-width: 44px; min-height: 36px; padding: 0 8px;
+  min-width: 40px; min-height: 36px; padding: 0 6px;
   border: 1px solid var(--border); background: var(--bg-raised); color: var(--text-dim);
   font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
 }
@@ -130,23 +143,14 @@ input:focus { outline: none; border-color: var(--accent); }
 .infobar { padding: 6px 10px 4px; font-size: 13px; line-height: 1.5; }
 .info-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .info-symbol { font-size: 15px; margin-right: 6px; }
-.info-name, .info-meta { color: var(--text-dim); }
+.info-name, .info-lines { color: var(--text-dim); }
 .info-ohlc { display: flex; flex-wrap: wrap; column-gap: 10px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
 .info-ohlc b { font-weight: 500; }
 .up { color: var(--up); }
 .down { color: var(--down); }
 
-.badge {
-  display: inline-block; padding: 0 6px; border-radius: 3px;
-  font-size: 11px; font-weight: 600; line-height: 18px; white-space: nowrap;
-}
-.badge-fx   { background: rgba(41, 98, 255, 0.2); color: #8ab4ff; }
-.badge-gap  { background: rgba(240, 185, 11, 0.15); color: var(--warn); }
-.badge-info { background: var(--border); color: var(--text); }
-.badge-warn { background: rgba(239, 83, 80, 0.2); color: var(--down); }
-
 /* Il grafico riempie tutto lo spazio rimasto. position: relative serve per
-   posizionare sopra di esso il messaggio e la linea "da qui: XETRA". */
+   posizionare sopra di esso il messaggio (caricamento, errori). */
 .chart-wrap { position: relative; flex: 1 1 auto; min-height: 200px; }
 .chart { position: absolute; inset: 0; }
 
@@ -159,23 +163,139 @@ input:focus { outline: none; border-color: var(--accent); }
 .chart-message.soft { background: rgba(19, 23, 34, 0.6); }
 .chart-message[hidden] { display: none; }
 
-/* Linea verticale tratteggiata dove finisce il tappabuchi */
-.chart-switch-line {
-  position: absolute; top: 0; bottom: 28px; /* 28px: lascia libero l'asse dei tempi */
-  width: 0; border-left: 1px dashed var(--warn);
-  pointer-events: none; /* non blocca tocchi e trascinamenti sul grafico */
-  z-index: 2;
+/* ---------------------------------------------------------------- watchlist */
+.watchlist-view { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.watchlist { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.watchlist-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 4px 4px 4px 12px; border-bottom: 1px solid var(--border);
 }
-.chart-switch-line[hidden] { display: none; }
-.chart-switch-line span {
-  position: absolute; top: 6px; left: 4px;
-  padding: 1px 5px; border-radius: 3px;
-  background: rgba(240, 185, 11, 0.15); color: var(--warn);
-  font-size: 11px; font-weight: 600; white-space: nowrap;
+.watchlist-header h2 { font-size: 15px; margin: 0; }
+.watchlist-add { font-size: 24px; }
+
+/* Righe a 3 colonne: simbolo/nome | ultimo | variazione.
+   grid-template-columns: 1fr = "tutto lo spazio rimasto", auto = "quanto serve". */
+.watchlist-columns, .watchlist-row {
+  display: grid; grid-template-columns: 1fr auto 72px; column-gap: 10px; align-items: center;
+}
+.watchlist-columns { padding: 4px 12px; font-size: 11px; color: var(--text-dim); text-transform: uppercase; }
+.watchlist-columns span:not(:first-child) { text-align: right; }
+.watchlist-rows { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1 1 auto; }
+.watchlist-row {
+  padding: 8px 12px; min-height: 52px;
+  color: var(--text); text-decoration: none;
+  border-bottom: 1px solid rgba(42, 46, 57, 0.6);
+}
+.watchlist-row:hover { background: var(--bg-raised); }
+.watchlist-row.active { background: rgba(41, 98, 255, 0.15); }
+.wl-main { min-width: 0; display: flex; flex-direction: column; }
+.wl-id { font-weight: 700; }
+.wl-name { font-size: 12px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wl-price, .wl-change { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wl-change { font-weight: 600; }
+.watchlist-empty { padding: 24px 16px; color: var(--text-dim); text-align: center; line-height: 1.6; }
+.watchlist-status { margin: 0; padding: 4px 12px; font-size: 12px; color: var(--text-dim); }
+.watchlist-status:empty { display: none; }
+
+/* ---------------------------------------------------------------- schede in basso (telefono) */
+.tabbar {
+  flex: 0 0 auto; display: flex;
+  border-top: 1px solid var(--border); background: var(--bg-raised);
+  padding-bottom: env(safe-area-inset-bottom); /* spazio per la barra "home" dell'iPhone */
+}
+.tab {
+  flex: 1 1 0; display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 6px 0; font-size: 11px; color: var(--text-dim); text-decoration: none;
+}
+body[data-view="watchlist"] .tab-watchlist,
+body[data-view="chart"] .tab-chart { color: var(--accent); }
+
+/* ---------------------------------------------------------------- PC (schermo largo) */
+/* @media: le regole dentro valgono solo se la condizione è vera.
+   Deve coincidere con la soglia di js/app.js (wideScreen). */
+@media (min-width: 900px) {
+  .tabbar { display: none; }
+  .chart-side {
+    display: flex; flex: 0 0 320px; min-height: 0;
+    border-left: 1px solid var(--border);
+  }
+  .symbol-btn { max-width: 260px; }
+}
+
+/* ---------------------------------------------------------------- pannelli (bottom sheet) */
+.sheet-backdrop {
+  position: fixed; inset: 0; z-index: 50;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex; align-items: flex-end; justify-content: center;
+}
+.sheet {
+  width: 100%; max-height: 85dvh; display: flex; flex-direction: column;
+  background: var(--bg-raised); border-radius: 12px 12px 0 0;
+  padding-bottom: env(safe-area-inset-bottom);
+  animation: sheet-up 0.18s ease-out;
+}
+.sheet-tall { height: 85dvh; }
+@keyframes sheet-up { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+.sheet-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--border);
+}
+.sheet-header h2 { font-size: 17px; margin: 0; }
+.sheet-body { padding: 12px 16px 16px; overflow-y: auto; flex: 1 1 auto; }
+@media (min-width: 900px) {
+  .sheet-backdrop { align-items: center; }
+  .sheet { width: 560px; border-radius: 12px; }
+  .sheet-tall { height: auto; max-height: 80vh; }
+}
+
+/* ---------------------------------------------------------------- ricerca simboli */
+.search { display: flex; flex-direction: column; min-height: 100%; }
+.search-input { width: 100%; }
+.search .hint { margin: 8px 0; }
+.search-results { list-style: none; margin: 0; padding: 0; }
+.search-row { display: flex; align-items: center; border-bottom: 1px solid var(--border); }
+.search-open {
+  flex: 1 1 auto; min-width: 0; text-align: left; padding: 10px 4px;
+  display: grid; grid-template-columns: auto 1fr; column-gap: 10px;
+  background: none; border: none; color: var(--text); font: inherit; cursor: pointer;
+}
+.search-symbol { font-weight: 700; }
+.search-name { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-meta { grid-column: 1 / -1; font-size: 12px; color: var(--text-dim); }
+.search-add { font-size: 22px; color: var(--accent); }
+.search-add.in-list { color: var(--up); }
+.search-status { padding: 12px 4px; color: var(--text-dim); }
+.search-status.error, .hint.error { color: var(--down); }
+
+/* ---------------------------------------------------------------- scheda strumento */
+.symbol-sheet h3 { font-size: 15px; margin: 20px 0 6px; }
+.symbol-sheet-name { margin: 0 0 8px; color: var(--text-dim); }
+.symbol-details { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: 14px; }
+.symbol-details dt { color: var(--text-dim); }
+.symbol-details dd { margin: 0; }
+.gap-options { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+.gap-option {
+  display: flex; gap: 10px; align-items: flex-start;
+  padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer;
+}
+.gap-option:has(input:checked) { border-color: var(--accent); background: rgba(41, 98, 255, 0.1); }
+.gap-option input { margin-top: 3px; accent-color: var(--accent); }
+.gap-option b { display: block; font-weight: 600; }
+.gap-option small { color: var(--text-dim); font-size: 12px; }
+.btn-danger { color: var(--down); border-color: rgba(239, 83, 80, 0.5); }
+
+/* ---------------------------------------------------------------- avvisi brevi (toast) */
+.toast {
+  position: fixed; left: 50%; bottom: calc(80px + env(safe-area-inset-bottom)); z-index: 60;
+  transform: translateX(-50%);
+  max-width: calc(100% - 32px); padding: 10px 16px; border-radius: var(--radius);
+  background: #2a2e39; color: var(--text); font-size: 14px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
 }
 
 /* ---------------------------------------------------------------- vista impostazioni */
 .settings-view { padding: 16px; max-width: 640px; width: 100%; margin: 0 auto; overflow-y: auto; }
+.import-label { cursor: pointer; }
 .settings-view h1 { font-size: 20px; margin: 0 0 16px; }
 .card {
   background: var(--bg-raised); border: 1px solid var(--border); border-radius: var(--radius);

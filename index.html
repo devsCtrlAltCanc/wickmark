@@ -2,9 +2,10 @@
 <!--
   index.html — l'unica pagina HTML dell'app Wickmark.
 
-  Contiene solo lo "scheletro": la barra in alto e un contenitore vuoto
-  (<main id="view">) in cui js/app.js disegna la vista richiesta (grafico,
-  impostazioni, ...). Tutto il resto lo fanno i moduli JavaScript in js/.
+  Contiene solo lo "scheletro": la barra in alto, un contenitore vuoto
+  (<main id="view">) in cui js/app.js disegna la vista richiesta (watchlist,
+  grafico, impostazioni) e, solo sul telefono, le schede in basso.
+  Tutto il resto lo fanno i moduli JavaScript in js/.
 
   type="module" nel tag <script> dice al browser che app.js è un MODULO ES:
   può usare "import" per caricare gli altri file .js. I moduli vengono
@@ -24,7 +25,7 @@
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="#/chart" aria-label="Wickmark, vai al grafico">
+    <a class="brand" href="#/" aria-label="Wickmark, schermata iniziale">
       <!-- Logo provvisorio (candela con segno): quello definitivo arriva alla milestone 6 -->
       <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
         <line x1="12" y1="2" x2="12" y2="22" stroke="#26a69a" stroke-width="2" stroke-linecap="round"/>
@@ -46,5 +47,22 @@
     <!-- Messaggio visibile solo se JavaScript non parte (es. browser molto vecchio) -->
     <noscript><p class="noscript">Wickmark richiede JavaScript attivo.</p></noscript>
   </main>
+
+  <!-- Schede in basso (solo telefono, come l'app di TradingView). Il CSS
+       evidenzia quella attiva leggendo body[data-view]. -->
+  <nav class="tabbar" aria-label="Sezioni">
+    <a href="#/watchlist" class="tab tab-watchlist">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor"
+           stroke-width="1.8" stroke-linecap="round"><line x1="8" y1="6" x2="20" y2="6"/><line x1="8" y1="12" x2="20" y2="12"/>
+        <line x1="8" y1="18" x2="20" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>
+      <span>Watchlist</span>
+    </a>
+    <a href="#/chart" class="tab tab-chart">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor"
+           stroke-width="1.8" stroke-linecap="round"><line x1="7" y1="3" x2="7" y2="21"/><rect x="4.5" y="7" width="5" height="9" rx="1"/>
+        <line x1="17" y1="5" x2="17" y2="19"/><rect x="14.5" y="9" width="5" height="6" rx="1"/></svg>
+      <span>Grafico</span>
+    </a>
+  </nav>
 </body>
 </html>

@@ -127,6 +127,72 @@ function aggregateStitched(data) {
   return cleanGap.concat(main4h);
 }
 
+/** Numero massimo di simboli per chiamata a /quote (limite del Worker). */
+const QUOTE_BATCH = 25;
+
+/**
+ * Ultimo prezzo e variazione del giorno di più simboli (per la watchlist).
+ *
+ * @param {Array<string>} symbols  Simboli Yahoo.
+ * @returns {Promise<Map<string, object>>} Mappa simbolo → { price, change,
+ *          changePercent, currency, ... }. I simboli in errore non compaiono.
+ */
+export async function getQuotes(symbols) {
+  const result = new Map();
+  // Il Worker accetta al massimo 25 simboli: se sono di più li divido in gruppi.
+  for (let i = 0; i < symbols.length; i += QUOTE_BATCH) {
+    const group = symbols.slice(i, i + QUOTE_BATCH);
+    const params = new URLSearchParams({ symbols: group.join(",") });
+    const data = await callWorker("/quote?" + params.toString());
+    for (const q of data.quotes) {
+      result.set(q.symbol, q);
+    }
+  }
+  return result;
+}
+
+/**
+ * Cerca strumenti per ISIN, ticker o nome.
+ *
+ * @param {string} query  Testo da cercare.
+ * @returns {Promise<Array<object>>} [{ symbol, name, exchange, exchangeName, type, typeName }]
+ */
+export async function searchSymbols(query) {
+  const data = await callWorker("/search?" + new URLSearchParams({ q: query }).toString());
+  return data.results;
+}
+
+/**
+ * Informazioni di base di un simbolo: nome, valuta, borsa, inizio dello
+ * storico. Usa /chart con un periodo breve (pochi dati da scaricare).
+ *
+ * @param {string} symbol  Simbolo Yahoo.
+ * @returns {Promise<object>} { symbol, name, currency, exchangeName, firstTradeDate }
+ */
+export async function getSymbolInfo(symbol) {
+  const params = new URLSearchParams({ symbol: symbol, interval: "1d", range: "1mo" });
+  const data = await callWorker("/chart?" + params.toString());
+  return {
+    symbol: data.symbol,
+    name: data.name,
+    currency: data.currency,
+    exchangeName: data.exchangeName || data.exchange,
+    firstTradeDate: data.firstTradeDate,
+  };
+}
+
+/**
+ * Candidati "tappabuchi" per un simbolo con storico corto, già ordinati per
+ * affidabilità dal Worker (vedi /gapfill-candidates in worker.js).
+ *
+ * @param {string} symbol  Simbolo Yahoo principale.
+ * @returns {Promise<object>} { firstTradeDate, candidates: [{ symbol, name,
+ *          exchangeName, currency, fx, firstTradeDate, reliability, overlapDays }] }
+ */
+export async function getGapfillCandidates(symbol) {
+  return callWorker("/gapfill-candidates?" + new URLSearchParams({ symbol: symbol }).toString());
+}
+
 /**
  * Verifica che all'indirizzo indicato risponda davvero il Worker di Wickmark.
  * Usato dalle impostazioni ("Verifica").

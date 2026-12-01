@@ -21,6 +21,9 @@
  *                                          dell'inizio dello storico (§4.2 B del brief)
  *    GET /search?q=US19260Q1076          → ricerca strumenti per ISIN / ticker / nome
  *    GET /quote?symbols=SXR8.DE,BTC-EUR  → ultimo prezzo e variazione del giorno
+ *    GET /gapfill-candidates?symbol=0P0.DE
+ *                                        → possibili "tappabuchi" per uno storico corto,
+ *                                          ordinati per affidabilità (§4.2 B del brief)
  *
  *  COME SI COLLEGA AL RESTO
  *  ------------------------
@@ -44,7 +47,7 @@
 // "const" dichiara una costante (come "const"/"readonly" in C#).
 
 /** Versione del Worker: compare nella risposta di "/" per capire cosa è pubblicato. */
-const VERSION = "1.1.0";
+const VERSION = "1.2.0";
 
 /** Indirizzo base delle API di Yahoo Finance (non ufficiali). */
 const YAHOO_BASE = "https://query1.finance.yahoo.com";
@@ -147,7 +150,7 @@ export default {
           return jsonResponse(200, {
             name: "wickmark-proxy",
             version: VERSION,
-            endpoints: ["/chart", "/search", "/quote"],
+            endpoints: ["/chart", "/search", "/quote", "/gapfill-candidates"],
           }, cors, 0);
         case "/chart":
           return await handleChart(url.searchParams, cors, ctx);
@@ -155,6 +158,8 @@ export default {
           return await handleSearch(url.searchParams, cors, ctx);
         case "/quote":
           return await handleQuote(url.searchParams, cors, ctx);
+        case "/gapfill-candidates":
+          return await handleGapfillCandidates(url.searchParams, cors, ctx);
         default:
           return jsonError(404, "not_found", `Endpoint sconosciuto: ${url.pathname}`, cors);
       }
@@ -601,6 +606,19 @@ async function handleSearch(params, cors, ctx) {
     throw new HttpError(400, "bad_query", "Parametro 'q' mancante o troppo lungo (max 50 caratteri)");
   }
 
+  const { results, cacheStatus } = await searchYahoo(q, ctx);
+  return jsonResponse(200, { query: q, results: results }, cors, SEARCH_TTL, cacheStatus);
+}
+
+/**
+ * Esegue una ricerca su Yahoo e restituisce i risultati già ripuliti.
+ * Usata da /search e da /gapfill-candidates.
+ *
+ * @param {string} q    Testo da cercare (ISIN, ticker o nome).
+ * @param {object} ctx  Contesto del Worker.
+ * @returns {Promise<{results: Array<object>, cacheStatus: string}>}
+ */
+async function searchYahoo(q, ctx) {
   const yahooUrl = `${YAHOO_BASE}/v1/finance/search?q=${encodeURIComponent(q)}` +
     `&quotesCount=15&newsCount=0&listsCount=0&enableFuzzyQuery=false`;
   const { data, cacheStatus } = await cachedYahooJson(yahooUrl, SEARCH_TTL, ctx);
@@ -621,7 +639,7 @@ async function handleSearch(params, cors, ctx) {
       typeName: q2.typeDisp || null,
     }));
 
-  return jsonResponse(200, { query: q, results: results }, cors, SEARCH_TTL, cacheStatus);
+  return { results: results, cacheStatus: cacheStatus };
 }
 
 
@@ -689,6 +707,192 @@ async function handleQuote(params, cors, ctx) {
   });
 
   return jsonResponse(200, { quotes: quotes, errors: errors }, cors, QUOTE_TTL);
+}
+
+
+// ---------------------------------------------------------------------------
+//  ENDPOINT /gapfill-candidates
+// ---------------------------------------------------------------------------
+
+/** Quanti candidati valutare al massimo (ognuno costa 1–2 chiamate a Yahoo). */
+const MAX_GAP_CANDIDATES = 8;
+
+/** Giorni in comune minimi perché il punteggio di affidabilità abbia senso. */
+const MIN_OVERLAP_DAYS = 10;
+
+/**
+ * Gestisce GET /gapfill-candidates: propone i possibili "tappabuchi" per un
+ * simbolo con storico corto (§4.2 B del brief) e li ordina per affidabilità.
+ *
+ * COME TROVA I CANDIDATI
+ *   1. legge nome, valuta e inizio dello storico del simbolo principale;
+ *   2. cerca su Yahoo quel nome (sia completo sia "ripulito" da Inc., Group,
+ *      ecc., perché Yahoo risponde in modo diverso alle due forme);
+ *   3. tiene solo azioni ed ETF con uno storico PIÙ LUNGO del principale.
+ *
+ * COME CALCOLA L'AFFIDABILITÀ (metodo del §4.1)
+ *   Negli ultimi 6 mesi, per ogni giorno in cui esistono entrambe le candele,
+ *   controlla se la chiusura del principale cade fra minimo e massimo della
+ *   candela del candidato (convertita in EUR se serve).
+ *   affidabilità = giorni "dentro" / giorni in comune × 100.
+ *   La stessa azione su un'altra borsa arriva vicino al 100%; un prodotto
+ *   diverso con un nome simile (ETF tematici, a leva...) crolla.
+ *
+ * CONTROLLO DEL NOME
+ *   Attenzione: lo stesso ticker può essere stato usato in passato da un'altra
+ *   società (verificato: 0P0.SG ha prezzi identici a Galaxy nei mesi recenti,
+ *   ma Yahoo lo chiama "Aerie Pharmaceuticals" e lo storico dal 2021 è di
+ *   quella società). Per questo ogni candidato ha "nameMatch": true se il suo
+ *   nome ha la prima parola in comune con quello del principale. A parità di
+ *   affidabilità, i candidati con il nome giusto vengono prima.
+ *
+ * @param {URLSearchParams} params  Parametri: symbol = simbolo principale.
+ * @param {object|null}     cors    Header CORS.
+ * @param {object}          ctx     Contesto del Worker.
+ * @returns {Promise<Response>} { symbol, name, currency, firstTradeDate,
+ *          candidates: [{ symbol, name, exchangeName, type, currency, fx,
+ *          firstTradeDate, reliability, overlapDays, nameMatch }] }
+ */
+async function handleGapfillCandidates(params, cors, ctx) {
+  const symbol = params.get("symbol");
+  if (!symbol || !SYMBOL_REGEX.test(symbol)) {
+    throw new HttpError(400, "bad_symbol", "Parametro 'symbol' mancante o non valido");
+  }
+  const ttl = INTERVALS["1d"].ttl;
+
+  // 1) Il simbolo principale (6 mesi di candele giornaliere bastano per il confronto).
+  const primary = await fetchYahooChart(symbol, "1d", "6mo", ttl, ctx);
+
+  // 2) Ricerca per nome, in due forme, unendo i risultati senza doppioni.
+  const names = [];
+  if (primary.name) {
+    names.push(primary.name);
+    const short = simplifyName(primary.name);
+    if (short && short !== primary.name) names.push(short);
+  }
+  const seen = new Set([primary.symbol]); // Set = insieme senza doppioni (HashSet in C#)
+  const found = [];
+  for (const name of names) {
+    const { results } = await searchYahoo(name, ctx);
+    for (const r of results) {
+      if (seen.has(r.symbol)) continue;
+      if (r.type !== "EQUITY" && r.type !== "ETF") continue; // niente fondi, crypto, token
+      seen.add(r.symbol);
+      found.push(r);
+    }
+  }
+
+  // 3) Valuto i candidati in parallelo (Promise.allSettled: vedi /quote).
+  const outcomes = await Promise.allSettled(
+    found.slice(0, MAX_GAP_CANDIDATES).map(r => evaluateCandidate(r, primary, ttl, ctx))
+  );
+  const candidates = [];
+  for (const o of outcomes) {
+    if (o.status === "fulfilled" && o.value) {
+      candidates.push(o.value);
+    }
+  }
+  // Ordino: prima l'affidabilità più alta (quelli senza punteggio in fondo);
+  // a parità, prima chi ha il nome giusto.
+  for (const c of candidates) {
+    c.nameMatch = sameFirstWord(c.name, primary.name);
+  }
+  candidates.sort((a, b) =>
+    ((b.reliability ?? -1) - (a.reliability ?? -1)) || (Number(b.nameMatch) - Number(a.nameMatch)));
+
+  return jsonResponse(200, {
+    symbol: primary.symbol,
+    name: primary.name,
+    currency: primary.currency,
+    firstTradeDate: primary.firstTradeDate,
+    candidates: candidates,
+  }, cors, ttl);
+}
+
+/**
+ * Valuta un singolo candidato tappabuchi.
+ *
+ * @param {object} result   Risultato della ricerca (symbol, name, exchangeName, type).
+ * @param {object} primary  Serie del simbolo principale (da fetchYahooChart).
+ * @param {number} ttl      Secondi di cache.
+ * @param {object} ctx      Contesto del Worker.
+ * @returns {Promise<object|null>} Il candidato con il punteggio, oppure null se
+ *          non è utilizzabile (storico non più lungo, valuta non convertibile).
+ */
+async function evaluateCandidate(result, primary, ttl, ctx) {
+  const cand = await fetchYahooChart(result.symbol, "1d", "6mo", ttl, ctx);
+
+  // Serve solo se ha candele PRIMA dell'inizio dello storico principale.
+  if (!cand.firstTradeDate || !primary.firstTradeDate || cand.firstTradeDate >= primary.firstTradeDate) {
+    return null;
+  }
+
+  // Conversione di valuta, se il candidato non è nella valuta del principale.
+  let fx = null;
+  let candles = cand.candles;
+  if (cand.currency !== primary.currency) {
+    if (primary.currency !== "EUR" || !/^[A-Z]{3}$/.test(cand.currency || "")) {
+      return null; // es. "GBp" (pence inglesi): non gestito
+    }
+    fx = `EUR${cand.currency}=X`;
+    const fxChart = await fetchYahooChart(fx, "1d", "6mo", ttl, ctx);
+    candles = convertCandles(candles, fxChart.candles);
+  }
+
+  // Confronto giorno per giorno, ognuno nel calendario della propria borsa.
+  const byDay = new Map();
+  for (const c of candles) {
+    byDay.set(localDayNumber(c.time, cand.timezone), c);
+  }
+  let overlap = 0;
+  let inside = 0;
+  for (const p of primary.candles) {
+    const c = byDay.get(localDayNumber(p.time, primary.timezone));
+    if (!c) continue;
+    overlap++;
+    if (p.close >= c.low && p.close <= c.high) inside++;
+  }
+
+  return {
+    symbol: cand.symbol,
+    name: cand.name || result.name,
+    exchangeName: cand.exchangeName || result.exchangeName,
+    type: result.type,
+    currency: cand.currency,
+    fx: fx,
+    firstTradeDate: cand.firstTradeDate,
+    reliability: overlap >= MIN_OVERLAP_DAYS ? Math.round(inside / overlap * 100) : null,
+    overlapDays: overlap,
+  };
+}
+
+/**
+ * Dice se due nomi hanno la stessa prima parola significativa
+ * (es. "Galaxy Digital" e "Galaxy Digital Inc." → true).
+ *
+ * @param {string|null} a
+ * @param {string|null} b
+ * @returns {boolean}
+ */
+function sameFirstWord(a, b) {
+  const first = name => (simplifyName(name || "").toLowerCase().split(" ")[0] || "");
+  const fa = first(a);
+  return fa.length > 0 && fa === first(b);
+}
+
+/**
+ * Toglie da un nome le parti "legali" che confondono la ricerca di Yahoo.
+ * Esempio: "Circle Internet Group, Inc." → "Circle Internet".
+ *
+ * @param {string} name  Nome completo.
+ * @returns {string} Nome semplificato.
+ */
+function simplifyName(name) {
+  return name
+    .replace(/[.,]/g, " ")
+    .replace(/\b(inc|corp|corporation|group|holdings?|plc|ltd|limited|sa|ag|se|nv|co|class [a-z])\b/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 

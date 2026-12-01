@@ -13,9 +13,14 @@ Progetto in sviluppo. Le istruzioni complete di installazione arriveranno in `do
 |---|---|
 | `index.html` | l'unica pagina dell'app (scheletro: barra in alto + contenitore delle viste) |
 | `css/app.css` | aspetto (tema scuro in stile TradingView) |
-| `js/app.js` | avvio e "router": sceglie la vista in base all'indirizzo (`#/chart`, `#/settings`) |
-| `js/ui-chart.js` | vista Grafico: simbolo, timeframe, barra informazioni |
-| `js/ui-settings.js` | vista Impostazioni |
+| `js/app.js` | avvio e "router": sceglie la vista in base all'indirizzo (`#/watchlist`, `#/chart`, `#/settings`) |
+| `js/ui-watchlist.js` | watchlist (schermata a sé sul telefono, colonna a destra del grafico sul PC) |
+| `js/ui-chart.js` | vista Grafico: simbolo, stella, timeframe, righe informative |
+| `js/ui-symbol-search.js` | ricerca dei simboli e aggiunta alla watchlist |
+| `js/ui-symbol-sheet.js` | scheda dello strumento: tappabuchi, posizione, rimozione |
+| `js/ui-sheet.js` | pannello dal basso ("bottom sheet") e avvisi brevi |
+| `js/ui-settings.js` | vista Impostazioni (Worker, export/import di `symbols.json`) |
+| `js/store.js` | watchlist (`symbols.json`) salvata nel browser |
 | `js/chart.js` | disegno del grafico con Lightweight Charts |
 | `js/api-market.js` | chiamate al Worker (dati di mercato) |
 | `js/candles.js` | calcoli sulle candele (aggregazione 4H), modulo puro e testato |
@@ -38,7 +43,11 @@ python -m http.server 8000
 poi apri http://localhost:8000. Il Worker accetta sempre le richieste da `localhost`.
 Al primo avvio vai in **Impostazioni** (⚙) e inserisci l'indirizzo del Worker.
 
+Per caricare la watchlist: **Impostazioni → Importa symbols.json** (il file con i propri strumenti
+non sta nel repo pubblico: è escluso da `.gitignore`).
+
 Indirizzi utili:
+- `#/watchlist` — watchlist (sul PC è già a destra del grafico)
 - `#/chart?symbol=SXR8.DE` — grafico di un simbolo Yahoo
 - `#/chart?symbol=COIN&fx=EURUSD=X` — titolo USA convertito in EUR
 - `#/chart?symbol=0P0.DE&gapfill=GLXY&gapfx=EURUSD=X` — con "tappabuchi" per lo storico mancante

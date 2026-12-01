@@ -5,28 +5,40 @@
  *
  *  A COSA SERVE
  *  ------------
- *  Costruisce la schermata del grafico: casella del simbolo, pulsanti dei
- *  timeframe (1H 4H 1D 1W), barra delle informazioni (nome, borsa, valuta,
- *  apertura/massimo/minimo/chiusura della candela sotto il dito) e il grafico.
+ *  Costruisce la schermata del grafico, con la logica di TradingView:
+ *    - in alto il SIMBOLO: toccandolo si apre la ricerca per cambiarlo;
+ *    - la STELLA aggiunge/toglie il simbolo dalla watchlist;
+ *    - "⋯" apre la scheda dello strumento (tappabuchi, posizione, rimozione);
+ *    - i pulsanti dei timeframe 1H 4H 1D 1W;
+ *    - sotto, le righe con nome, borse e periodi (tappabuchi compreso) e i
+ *      valori della candela sotto il dito (apertura, massimo, minimo, chiusura);
+ *    - sul PC, a destra, la watchlist.
  *
  *  COME SI COLLEGA AL RESTO
  *  ------------------------
  *  - app.js chiama renderChartView() quando l'indirizzo è "#/chart?...";
  *  - i dati arrivano da api-market.js, il disegno lo fa chart.js;
+ *  - il tappabuchi di ogni strumento è in symbols.json (store.js);
  *  - l'ultimo timeframe e l'ultimo simbolo si salvano con config.js.
  *
- *  L'indirizzo della pagina descrive cosa mostrare, per esempio:
+ *  L'indirizzo della pagina dice quale simbolo mostrare:
  *    #/chart?symbol=SXR8.DE
- *    #/chart?symbol=0P0.DE&gapfill=GLXY&gapfx=EURUSD=X   (con tappabuchi)
- *    #/chart?symbol=COIN&fx=EURUSD=X                     (convertito in EUR)
- *  Così ogni grafico ha un suo link, che si può salvare nei preferiti.
+ *  Se il simbolo è nella watchlist, il tappabuchi viene preso da lì.
+ *  Si può anche forzarlo nell'indirizzo (utile per prove):
+ *    #/chart?symbol=0P0.DE&gapfill=GLXY&gapfx=EURUSD=X
+ *    #/chart?symbol=COIN&fx=EURUSD=X            (titolo USA convertito in EUR)
  * ============================================================================
  */
 
 import { getConfig, setConfig } from "./config.js";
 import { getChart, TIMEFRAMES, MarketError } from "./api-market.js";
 import { WickChart } from "./chart.js";
-import { formatNumber, formatPercent, formatDate, currencySymbol } from "./format.js";
+import { findByYahoo, addSymbol, removeSymbol, SYMBOLS_CHANGED } from "./store.js";
+import { createWatchlistPanel } from "./ui-watchlist.js";
+import { openSymbolSearch, addFromSearchResult } from "./ui-symbol-search.js";
+import { openSymbolSheet, isShortHistory } from "./ui-symbol-sheet.js";
+import { showToast } from "./ui-sheet.js";
+import { formatNumber, formatPercent, formatDate, currencySymbol, escapeHtml } from "./format.js";
 
 /**
  * Disegna la vista del grafico dentro un contenitore.
@@ -40,51 +52,59 @@ export function renderChartView(root, params) {
   // --- 1. Cosa mostrare ------------------------------------------------------
   // Se l'indirizzo non indica un simbolo, riapro l'ultimo grafico visto.
   const config = getConfig();
-  let request = readRequest(params);
-  if (!request && config.lastChart) {
-    request = config.lastChart;
-  }
+  const fromUrl = readUrlRequest(params);
+  const urlRequest = fromUrl || config.lastChart || null;
   let timeframe = TIMEFRAMES[config.timeframe] ? config.timeframe : "1D";
+  let request = urlRequest ? resolveRequest(urlRequest) : null;
 
   // --- 2. Struttura HTML della vista ------------------------------------------
   // I "template literal" (testo fra apici inversi `...`) possono andare a capo
   // e contenere espressioni ${...}. Paragone C#: come le stringhe $@"...".
   root.innerHTML = `
     <section class="chart-view">
-      <div class="toolbar">
-        <form class="symbol-form" autocomplete="off">
-          <input name="symbol" type="text" inputmode="text" autocapitalize="characters"
-                 spellcheck="false" placeholder="Simbolo Yahoo"
-                 aria-label="Simbolo Yahoo">
-          <button type="submit" class="btn">Apri</button>
-        </form>
-        <div class="tf-group" role="group" aria-label="Timeframe">
-          ${Object.keys(TIMEFRAMES).map(tf =>
-            `<button type="button" class="tf-btn" data-tf="${tf}">${tf}</button>`).join("")}
+      <div class="chart-main">
+        <div class="toolbar">
+          <button type="button" class="symbol-btn" title="Cambia simbolo">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none"
+                 stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+              <circle cx="10.5" cy="10.5" r="6.5"/><line x1="15.5" y1="15.5" x2="21" y2="21"/>
+            </svg>
+            <span class="symbol-btn-text">Cerca</span>
+          </button>
+          <button type="button" class="icon-btn star-btn" hidden></button>
+          <button type="button" class="icon-btn more-btn" hidden aria-label="Impostazioni dello strumento"
+                  title="Impostazioni dello strumento">⋯</button>
+          <div class="tf-group" role="group" aria-label="Timeframe">
+            ${Object.keys(TIMEFRAMES).map(tf =>
+              `<button type="button" class="tf-btn" data-tf="${tf}">${tf}</button>`).join("")}
+          </div>
+        </div>
+        <div class="infobar">
+          <div class="info-title">
+            <strong class="info-symbol"></strong>
+            <span class="info-name"></span>
+          </div>
+          <div class="info-lines"></div>
+          <div class="info-ohlc"></div>
+        </div>
+        <div class="chart-wrap">
+          <div class="chart"></div>
+          <div class="chart-message" hidden></div>
         </div>
       </div>
-      <div class="infobar">
-        <div class="info-title">
-          <strong class="info-symbol"></strong>
-          <span class="info-name"></span>
-        </div>
-        <div class="info-meta"></div>
-        <div class="info-ohlc"></div>
-      </div>
-      <div class="chart-wrap">
-        <div class="chart"></div>
-        <div class="chart-message" hidden></div>
-      </div>
+      <aside class="chart-side"></aside>
     </section>`;
 
   // querySelector trova il primo elemento che corrisponde a un selettore CSS
   // (come document.getElementById, ma più flessibile).
-  const form = root.querySelector(".symbol-form");
-  const input = form.querySelector("input");
+  const symbolBtn = root.querySelector(".symbol-btn");
+  const symbolBtnText = root.querySelector(".symbol-btn-text");
+  const starBtn = root.querySelector(".star-btn");
+  const moreBtn = root.querySelector(".more-btn");
   const tfButtons = root.querySelectorAll(".tf-btn");
   const elSymbol = root.querySelector(".info-symbol");
   const elName = root.querySelector(".info-name");
-  const elMeta = root.querySelector(".info-meta");
+  const elLines = root.querySelector(".info-lines");
   const elOhlc = root.querySelector(".info-ohlc");
   const elMessage = root.querySelector(".chart-message");
 
@@ -97,14 +117,20 @@ export function renderChartView(root, params) {
     onHover: candle => showOhlc(candle),
   });
 
+  // Watchlist a destra (visibile solo su schermi larghi: lo decide il CSS).
+  const sidePanel = createWatchlistPanel(root.querySelector(".chart-side"), {
+    activeSymbol: request ? request.symbol : null,
+  });
+
   // --- 3. Eventi ---------------------------------------------------------------
   // addEventListener collega una funzione a un evento (come "+=" in C#).
-  form.addEventListener("submit", event => {
-    event.preventDefault(); // impedisce al form di ricaricare la pagina
-    const symbol = input.value.trim().toUpperCase();
-    if (!symbol) return;
-    // Cambio l'indirizzo: app.js se ne accorge e ridisegna la vista.
-    location.hash = "#/chart?symbol=" + encodeURIComponent(symbol);
+  symbolBtn.addEventListener("click", () => openSymbolSearch());
+
+  starBtn.addEventListener("click", () => toggleWatchlist());
+
+  moreBtn.addEventListener("click", () => {
+    const entry = request && findByYahoo(request.symbol);
+    if (entry) openSymbolSheet(entry.id);
   });
 
   tfButtons.forEach(btn => {
@@ -115,13 +141,74 @@ export function renderChartView(root, params) {
     });
   });
 
+  // Se la watchlist cambia (es. nuovo tappabuchi scelto nella scheda), ricalcolo
+  // la richiesta e ricarico il grafico solo se il tappabuchi è cambiato.
+  const onSymbolsChanged = () => {
+    if (!urlRequest) return;
+    const updated = resolveRequest(urlRequest);
+    const changed = updated.gapfill !== request.gapfill || updated.gapfx !== request.gapfx;
+    request = updated;
+    updateToolbar();
+    if (changed) load();
+  };
+  window.addEventListener(SYMBOLS_CHANGED, onSymbolsChanged);
+
   // --- 4. Primo caricamento ---------------------------------------------------
+  updateToolbar();
   if (request) {
-    input.value = request.symbol;
     load();
   } else {
-    showMessage("Scrivi un simbolo Yahoo e premi “Apri”.\nEsempi: SXR8.DE, BTC-EUR, 1QZ.DE");
     updateTfButtons();
+    showMessage("Tocca “Cerca” in alto per scegliere un simbolo,\noppure aprilo dalla watchlist.");
+  }
+
+  /**
+   * Aggiorna simbolo, stella e pulsante "⋯" nella barra in alto.
+   * @returns {void}
+   */
+  function updateToolbar() {
+    if (!request) return;
+    symbolBtnText.textContent = request.symbol;
+    const inList = !!findByYahoo(request.symbol);
+    starBtn.hidden = false;
+    starBtn.textContent = inList ? "★" : "☆";
+    starBtn.classList.toggle("starred", inList);
+    starBtn.setAttribute("aria-label", inList ? "Togli dalla watchlist" : "Aggiungi alla watchlist");
+    starBtn.title = starBtn.getAttribute("aria-label");
+    moreBtn.hidden = !inList;
+  }
+
+  /**
+   * Aggiunge o toglie il simbolo corrente dalla watchlist (pulsante stella).
+   * @returns {Promise<void>}
+   */
+  async function toggleWatchlist() {
+    const existing = findByYahoo(request.symbol);
+    if (existing) {
+      if (confirm(`Togliere ${existing.id} dalla watchlist?`)) {
+        removeSymbol(existing.id);
+        showToast(`${existing.id} tolto dalla watchlist`);
+      }
+      return;
+    }
+    starBtn.disabled = true;
+    try {
+      const entry = await addFromSearchResult({
+        symbol: request.symbol,
+        name: lastData && lastData.name,
+        exchangeName: lastData && lastData.exchangeName,
+        type: null,
+      }, null);
+      if (entry.shortHistory) {
+        openSymbolSheet(entry.id, { preselectBest: true });
+      } else {
+        showToast(`${entry.id} aggiunto alla watchlist`);
+      }
+    } catch (err) {
+      showToast(err.message);
+    } finally {
+      starBtn.disabled = false;
+    }
   }
 
   /**
@@ -149,7 +236,7 @@ export function renderChartView(root, params) {
       chart.show(data);
       showInfo(data);
       showOhlc(null);
-      setConfig({ lastChart: request }); // la prossima volta riapro questo grafico
+      setConfig({ lastChart: urlRequest }); // la prossima volta riapro questo grafico
     } catch (err) {
       if (myLoad !== loadCounter) return;
       // Gli errori previsti (MarketError) hanno già un messaggio chiaro.
@@ -165,7 +252,10 @@ export function renderChartView(root, params) {
   }
 
   /**
-   * Compila la barra delle informazioni (nome, borsa, valuta, avvisi).
+   * Compila le righe informative: nome, poi una riga per ogni "fonte" delle
+   * candele con il periodo coperto. Esempio con tappabuchi:
+   *    GLXY · NasdaqGS · USD→EUR · dal 16/05/2025 al 30/10/2026
+   *    XETRA · EUR · dal 02/11/2026 a oggi
    *
    * @param {object} data  Risposta di getChart().
    * @returns {void}
@@ -173,30 +263,41 @@ export function renderChartView(root, params) {
   function showInfo(data) {
     elSymbol.textContent = data.symbol;
     elName.textContent = data.name || "";
+    const weekly = data.interval === "1wk";
+    const lines = [];
 
-    // Pezzi di testo e "badge" (etichette colorate) da mettere nella riga.
-    const parts = [escapeHtml(data.exchangeName || data.exchange || ""), escapeHtml(data.currency || "")];
-    if (data.converted) {
-      parts.push(`<span class="badge badge-fx" title="Prezzi convertiti con il cambio ${escapeHtml(data.fx)}">` +
-        `${escapeHtml(data.originalCurrency)}→EUR</span>`);
-    }
-    if (data.gapFill && data.primaryFrom != null && data.gapFill.count > 0) {
+    const hasGap = data.gapFill && data.primaryFrom != null && data.gapFill.count > 0;
+    if (hasGap) {
       const g = data.gapFill;
-      const fxText = g.fx ? ` ${escapeHtml(g.originalCurrency)}→EUR` : "";
-      // Ultima candela del tappabuchi: quella subito prima della prima principale.
       const firstMain = data.candles.findIndex(c => c.time >= data.primaryFrom);
+      const firstGap = data.candles[0];
       const lastGap = data.candles[firstMain - 1];
-      parts.push(`<span class="badge badge-gap" title="Fino a questa data le candele (sbiadite) sono di ${escapeHtml(g.symbol)}">` +
-        `fino al ${formatDate(lastGap.time)}: ${escapeHtml(g.symbol)}${fxText}</span>`);
-    } else if (data.firstTradeDate && isRecent(data.firstTradeDate)) {
-      // Storico breve senza tappabuchi: avviso lieve (§4.2 B).
-      parts.push(`<span class="badge badge-info" title="Prima di questa data Yahoo non ha candele per ${escapeHtml(data.symbol)}">` +
-        `storico dal ${formatDate(data.firstTradeDate)}</span>`);
+      lines.push([
+        g.symbol,
+        g.exchangeName,
+        g.fx ? `${g.originalCurrency}→EUR` : g.originalCurrency,
+        periodLabel(firstGap.time, lastGap.time, weekly),
+      ]);
+      lines.push([
+        data.exchangeName || data.exchange,
+        currencyLabel(data),
+        periodLabel(data.primaryFrom, null, weekly),
+      ]);
+    } else {
+      const parts = [data.exchangeName || data.exchange, currencyLabel(data)];
+      if (data.firstTradeDate && isShortHistory(data.firstTradeDate)) {
+        parts.push(`storico dal ${formatDate(data.firstTradeDate)}`);
+      }
+      lines.push(parts);
     }
     if (data.gapFillError) {
-      parts.push(`<span class="badge badge-warn" title="${escapeHtml(data.gapFillError.message)}">tappabuchi non disponibile</span>`);
+      lines.push([`tappabuchi ${request.gapfill} non disponibile: ${data.gapFillError.message}`]);
     }
-    elMeta.innerHTML = parts.filter(p => p).join(" · ");
+
+    // Ogni riga: i pezzi non vuoti uniti da " · ".
+    elLines.innerHTML = lines
+      .map(parts => `<div>${parts.filter(p => p).map(escapeHtml).join(" · ")}</div>`)
+      .join("");
   }
 
   /**
@@ -261,6 +362,8 @@ export function renderChartView(root, params) {
   // La funzione restituita viene chiamata da app.js quando si lascia la vista.
   return () => {
     loadCounter++;     // eventuali risposte in arrivo verranno ignorate
+    window.removeEventListener(SYMBOLS_CHANGED, onSymbolsChanged);
+    sidePanel.destroy();
     chart.destroy();
   };
 }
@@ -269,9 +372,9 @@ export function renderChartView(root, params) {
  * Legge dai parametri dell'indirizzo cosa mostrare.
  *
  * @param {URLSearchParams} params
- * @returns {object|null} { symbol, fx, gapfill, gapfx } oppure null se manca il simbolo.
+ * @returns {object|null} { symbol, fx?, gapfill?, gapfx? } oppure null se manca il simbolo.
  */
-function readRequest(params) {
+function readUrlRequest(params) {
   const symbol = (params.get("symbol") || "").trim().toUpperCase();
   if (!symbol) return null;
   const req = { symbol: symbol };
@@ -284,30 +387,48 @@ function readRequest(params) {
 }
 
 /**
- * Dice se una data (secondi Unix) è negli ultimi 2 anni: in quel caso lo
- * storico è "breve" e lo segnaliamo all'utente.
+ * Completa la richiesta con il tappabuchi salvato nella watchlist, se
+ * l'indirizzo non ne indica già uno.
  *
- * @param {number} unixSeconds
- * @returns {boolean}
+ * @param {object} req  Richiesta letta dall'indirizzo.
+ * @returns {object} { symbol, fx, gapfill, gapfx } (i campi assenti valgono undefined).
  */
-function isRecent(unixSeconds) {
-  const twoYears = 2 * 365 * 86400;
-  return Date.now() / 1000 - unixSeconds < twoYears;
+function resolveRequest(req) {
+  const result = { ...req };
+  if (!req.gapfill) {
+    const entry = findByYahoo(req.symbol);
+    if (entry && entry.gapFill && entry.gapFill.yahoo) {
+      result.gapfill = entry.gapFill.yahoo;
+      result.gapfx = entry.gapFill.fx || undefined;
+    }
+  }
+  return result;
 }
 
 /**
- * Rende sicuro un testo prima di inserirlo come HTML: trasforma i caratteri
- * speciali (< > & " ') nei loro codici, così un nome strano ricevuto da Yahoo
- * non può "iniettare" codice nella pagina.
+ * Testo della valuta: "EUR", oppure "EUR (USD→EUR)" se i prezzi sono convertiti.
  *
- * @param {*} value  Valore da mostrare.
- * @returns {string} Testo sicuro.
+ * @param {object} data  Risposta di getChart().
+ * @returns {string}
  */
-export function escapeHtml(value) {
-  return String(value == null ? "" : value)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
+function currencyLabel(data) {
+  return data.converted ? `${data.originalCurrency}→EUR` : (data.currency || "");
+}
+
+/**
+ * Testo di un periodo, es. "dal 16/05/2025 al 30/10/2026" oppure
+ * "dal 02/11/2026 a oggi". Sul settimanale ogni candela è una settimana:
+ * "dalla settimana del 12/05/2025 alla settimana del 26/10/2026".
+ *
+ * @param {number}      from    Inizio (secondi Unix).
+ * @param {number|null} to      Fine (secondi Unix), oppure null = "a oggi".
+ * @param {boolean}     weekly  true se il grafico è settimanale.
+ * @returns {string}
+ */
+function periodLabel(from, to, weekly) {
+  const start = (weekly ? "dalla settimana del " : "dal ") + formatDate(from);
+  if (to == null) {
+    return start + " a oggi";
+  }
+  return start + (weekly ? " alla settimana del " : " al ") + formatDate(to);
 }
