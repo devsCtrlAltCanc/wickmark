@@ -1,0 +1,24 @@
+# ------------------------------------------------------------
+# .gitignore — file che git deve IGNORARE (non vanno mai nel repo pubblico)
+# ------------------------------------------------------------
+
+# Dati personali: le operazioni stanno SOLO nel repo privato "wickmark-data".
+# Questa riga è una rete di sicurezza nel caso ne finisca una copia qui.
+trades.json
+symbols.json
+
+# Segreti e configurazioni locali (token, variabili del Worker in sviluppo)
+.env
+.dev.vars
+*.token
+
+# Cartelle generate da strumenti (wrangler, node)
+node_modules/
+.wrangler/
+
+# File di sistema
+Thumbs.db
+.DS_Store
+
+# Brief di progetto: resta solo sul PC dell'utente (non pubblicato)
+WICKMARK.md
