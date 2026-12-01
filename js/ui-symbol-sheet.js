@@ -7,7 +7,7 @@
  *  ------------
  *  Pannello con i dati di uno strumento e le sue impostazioni:
  *    - dati: simbolo Yahoo, borsa, valuta, ISIN, inizio dello storico;
- *    - TAPPABUCHI (§4.2 B del brief): con cosa riempire il periodo in cui la
+ *    - STORICO INTEGRATIVO (§4.2 B del brief): con cosa riempire il periodo in cui la
  *      quotazione principale non ha candele. L'app propone i candidati
  *      ordinati per affidabilità, ma decide l'utente (anche "Nessuno");
  *    - posizione nella watchlist (su / giù) e rimozione.
@@ -40,7 +40,7 @@ export function isShortHistory(firstTradeDate) {
  *
  * @param {string}  id                       Id dello strumento in symbols.json.
  * @param {object}  [options]
- * @param {boolean} [options.preselectBest]  true = se non c'è ancora un tappabuchi,
+ * @param {boolean} [options.preselectBest]  true = se non c'è ancora uno storico integrativo,
  *        preseleziona il candidato più affidabile (usato subito dopo l'aggiunta).
  * @returns {void}
  */
@@ -60,7 +60,7 @@ export function openSymbolSheet(id, options) {
       <dt>Storico dal</dt><dd class="first-trade">…</dd>
     </dl>
 
-    <h3>Tappabuchi</h3>
+    <h3>Storico integrativo</h3>
     <p class="hint">
       Se la quotazione principale ha uno storico breve, il periodo precedente si può riempire
       con un'altra quotazione dello stesso strumento (es. la quotazione USA convertita in EUR).
@@ -69,7 +69,7 @@ export function openSymbolSheet(id, options) {
     </p>
     <div class="gap-options"><p class="hint">Cerco i candidati…</p></div>
     <div class="row">
-      <button type="button" class="btn btn-primary save-gap" disabled>Salva tappabuchi</button>
+      <button type="button" class="btn btn-primary save-gap" disabled>Salva storico integrativo</button>
     </div>
 
     <h3>Watchlist</h3>
@@ -101,7 +101,7 @@ export function openSymbolSheet(id, options) {
     }
   });
 
-  // --- Tappabuchi ------------------------------------------------------------
+  // --- Storico integrativo ------------------------------------------------------------
   loadCandidates();
 
   /**
@@ -124,7 +124,7 @@ export function openSymbolSheet(id, options) {
     body.querySelector(".first-trade").textContent =
       data.firstTradeDate ? formatDate(data.firstTradeDate) + (isShortHistory(data.firstTradeDate) ? " (breve)" : "") : "–";
 
-    // Elenco delle opzioni: "Nessuno" + candidati del Worker. Se il tappabuchi
+    // Elenco delle opzioni: "Nessuno" + candidati del Worker. Se lo storico integrativo
     // attuale non è fra i candidati (es. scelto in passato) lo aggiungo comunque.
     const candidates = data.candidates.slice();
     const current = entry.gapFill;
@@ -157,7 +157,7 @@ export function openSymbolSheet(id, options) {
       p.className = "hint";
       p.textContent = isShortHistory(data.firstTradeDate)
         ? "Nessun candidato con uno storico più lungo."
-        : "Lo storico è già lungo: il tappabuchi non serve.";
+        : "Lo storico è già lungo: lo storico integrativo non serve.";
       optionsBox.appendChild(p);
     }
 
@@ -168,7 +168,7 @@ export function openSymbolSheet(id, options) {
       const gapFill = cand ? { yahoo: cand.symbol, fx: cand.fx || null } : null;
       updateSymbol(id, { gapFill: gapFill });
       sheet.close();
-      showToast(gapFill ? `Tappabuchi di ${id}: ${gapFill.yahoo}` : `${id}: nessun tappabuchi`);
+      showToast(gapFill ? `Storico integrativo di ${id}: ${gapFill.yahoo}` : `${id}: nessuno storico integrativo`);
     });
   }
 

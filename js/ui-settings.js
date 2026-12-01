@@ -6,9 +6,10 @@
  *  A COSA SERVE
  *  ------------
  *  - Dati di mercato: indirizzo del Worker Cloudflare, con verifica.
- *  - Watchlist: esporta / importa il file symbols.json (backup, o per copiare
+ *  - Watchlist: esporta / importa il file watchlist.json (backup, o per copiare
  *    la watchlist su un altro dispositivo finché non arriva la sincronizzazione
- *    con GitHub della milestone 5).
+ *    con GitHub della milestone 5). Il contenuto ha il formato di
+ *    symbols.json descritto nel §6.1 del brief.
  *  - Informazioni: versione e crediti (la licenza della libreria dei grafici
  *    chiede di citare TradingView).
  *
@@ -34,18 +35,21 @@ export function renderSettingsView(root) {
 
   root.innerHTML = `
     <section class="settings-view">
-      <h1>Impostazioni</h1>
+      <div class="settings-title">
+        <!-- Pulsante "indietro": torna alla schermata da cui si è arrivati -->
+        <button type="button" class="icon-btn back-btn" aria-label="Indietro" title="Indietro">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor"
+               stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 5 8 12 15 19"/></svg>
+        </button>
+        <h1>Impostazioni</h1>
+      </div>
 
       <form class="card settings-form" autocomplete="off">
         <h2>Dati di mercato</h2>
         <label for="worker-url">Indirizzo del Worker Cloudflare</label>
         <input id="worker-url" name="workerUrl" type="url" inputmode="url" spellcheck="false"
                placeholder="https://wickmark-proxy.<sottodominio>.workers.dev">
-        <p class="hint">
-          È l'indirizzo stampato da <code>npx wrangler deploy</code> (vedi <code>worker/README.md</code>).
-          Resta salvato solo su questo dispositivo.
-        </p>
-        <div class="row">
+        <div class="row row-top">
           <button type="submit" class="btn btn-primary">Verifica e salva</button>
         </div>
         <p class="result worker-result" role="status"></p>
@@ -53,16 +57,10 @@ export function renderSettingsView(root) {
 
       <div class="card">
         <h2>Watchlist</h2>
-        <p class="hint symbols-count"></p>
-        <p class="hint">
-          Il file <code>symbols.json</code> contiene l'elenco degli strumenti con i loro tappabuchi.
-          Puoi salvarlo come backup o importarlo su un altro dispositivo.
-          (Dalla milestone 5 sarà sincronizzato da solo tramite GitHub.)
-        </p>
         <div class="row">
-          <button type="button" class="btn export-symbols">Esporta symbols.json</button>
+          <button type="button" class="btn export-symbols">Esporta watchlist</button>
           <label class="btn import-label">
-            Importa symbols.json
+            Importa watchlist
             <input type="file" accept=".json,application/json" class="import-symbols" hidden>
           </label>
         </div>
@@ -71,14 +69,27 @@ export function renderSettingsView(root) {
 
       <div class="card">
         <h2>Informazioni</h2>
+        <!-- La riga "Grafici: TradingView..." è OBBLIGATORIA: la licenza della
+             libreria dei grafici chiede di citare TradingView con un link. -->
         <p class="hint">
           Wickmark — <i>Your tradeprint on every chart.</i><br>
-          Dati di mercato: Yahoo Finance (tramite il Worker), solo a scopo informativo.<br>
           Grafici: <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a>
           Lightweight Charts™ — Copyright © 2025 TradingView, Inc., licenza Apache 2.0.
         </p>
       </div>
     </section>`;
+
+  // --- Indietro ---------------------------------------------------------------
+  // history.back() equivale al tasto "indietro" del browser. Se però le
+  // impostazioni sono la prima pagina aperta (es. link salvato) non c'è nulla
+  // a cui tornare: in quel caso vado alla schermata iniziale.
+  root.querySelector(".back-btn").addEventListener("click", () => {
+    if (history.length > 1) {
+      history.back();
+    } else {
+      location.hash = "#/";
+    }
+  });
 
   // --- Worker -----------------------------------------------------------------
   const form = root.querySelector(".settings-form");
@@ -106,11 +117,6 @@ export function renderSettingsView(root) {
 
   // --- Watchlist: export / import ------------------------------------------
   const symbolsResult = root.querySelector(".symbols-result");
-  const countEl = root.querySelector(".symbols-count");
-  const updateCount = () => {
-    countEl.textContent = `Strumenti nella watchlist: ${getSymbols().length}.`;
-  };
-  updateCount();
 
   root.querySelector(".export-symbols").addEventListener("click", () => {
     // Per far "scaricare" un file creato dal programma: lo metto in un Blob
@@ -118,10 +124,10 @@ export function renderSettingsView(root) {
     const blob = new Blob([exportSymbolsJson()], { type: "application/json" });
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
-    link.download = "symbols.json";
+    link.download = "watchlist.json";
     link.click();
     URL.revokeObjectURL(link.href); // libero la memoria
-    showResult(symbolsResult, "✓ File symbols.json scaricato.", true);
+    showResult(symbolsResult, `✓ File watchlist.json scaricato (${getSymbols().length} strumenti).`, true);
   });
 
   root.querySelector(".import-symbols").addEventListener("change", async event => {
@@ -135,7 +141,6 @@ export function renderSettingsView(root) {
     try {
       const text = await file.text(); // legge il file scelto come testo
       const count = importSymbolsJson(text);
-      updateCount();
       showResult(symbolsResult, `✓ Importati ${count} strumenti.`, true);
     } catch (err) {
       showResult(symbolsResult, "✗ " + err.message + " La watchlist NON è stata modificata.", false);

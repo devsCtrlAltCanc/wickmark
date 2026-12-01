@@ -8,9 +8,9 @@
  *  Costruisce la schermata del grafico, con la logica di TradingView:
  *    - in alto il SIMBOLO: toccandolo si apre la ricerca per cambiarlo;
  *    - la STELLA aggiunge/toglie il simbolo dalla watchlist;
- *    - "⋯" apre la scheda dello strumento (tappabuchi, posizione, rimozione);
+ *    - "⋯" apre la scheda dello strumento (storico integrativo, posizione, rimozione);
  *    - i pulsanti dei timeframe 1H 4H 1D 1W;
- *    - sotto, le righe con nome, borse e periodi (tappabuchi compreso) e i
+ *    - sotto, le righe con nome, borse e periodi (storico integrativo compreso) e i
  *      valori della candela sotto il dito (apertura, massimo, minimo, chiusura);
  *    - sul PC, a destra, la watchlist.
  *
@@ -18,12 +18,12 @@
  *  ------------------------
  *  - app.js chiama renderChartView() quando l'indirizzo è "#/chart?...";
  *  - i dati arrivano da api-market.js, il disegno lo fa chart.js;
- *  - il tappabuchi di ogni strumento è in symbols.json (store.js);
+ *  - lo storico integrativo di ogni strumento è in symbols.json (store.js);
  *  - l'ultimo timeframe e l'ultimo simbolo si salvano con config.js.
  *
  *  L'indirizzo della pagina dice quale simbolo mostrare:
  *    #/chart?symbol=SXR8.DE
- *  Se il simbolo è nella watchlist, il tappabuchi viene preso da lì.
+ *  Se il simbolo è nella watchlist, lo storico integrativo viene preso da lì.
  *  Si può anche forzarlo nell'indirizzo (utile per prove):
  *    #/chart?symbol=0P0.DE&gapfill=GLXY&gapfx=EURUSD=X
  *    #/chart?symbol=COIN&fx=EURUSD=X            (titolo USA convertito in EUR)
@@ -141,8 +141,8 @@ export function renderChartView(root, params) {
     });
   });
 
-  // Se la watchlist cambia (es. nuovo tappabuchi scelto nella scheda), ricalcolo
-  // la richiesta e ricarico il grafico solo se il tappabuchi è cambiato.
+  // Se la watchlist cambia (es. nuovo storico integrativo scelto nella scheda), ricalcolo
+  // la richiesta e ricarico il grafico solo se lo storico integrativo è cambiato.
   const onSymbolsChanged = () => {
     if (!urlRequest) return;
     const updated = resolveRequest(urlRequest);
@@ -253,7 +253,7 @@ export function renderChartView(root, params) {
 
   /**
    * Compila le righe informative: nome, poi una riga per ogni "fonte" delle
-   * candele con il periodo coperto. Esempio con tappabuchi:
+   * candele con il periodo coperto. Esempio con storico integrativo:
    *    GLXY · NasdaqGS · USD→EUR · dal 16/05/2025 al 30/10/2026
    *    XETRA · EUR · dal 02/11/2026 a oggi
    *
@@ -291,7 +291,7 @@ export function renderChartView(root, params) {
       lines.push(parts);
     }
     if (data.gapFillError) {
-      lines.push([`tappabuchi ${request.gapfill} non disponibile: ${data.gapFillError.message}`]);
+      lines.push([`storico integrativo ${request.gapfill} non disponibile: ${data.gapFillError.message}`]);
     }
 
     // Ogni riga: i pezzi non vuoti uniti da " · ".
@@ -387,7 +387,7 @@ function readUrlRequest(params) {
 }
 
 /**
- * Completa la richiesta con il tappabuchi salvato nella watchlist, se
+ * Completa la richiesta con lo storico integrativo salvato nella watchlist, se
  * l'indirizzo non ne indica già uno.
  *
  * @param {object} req  Richiesta letta dall'indirizzo.

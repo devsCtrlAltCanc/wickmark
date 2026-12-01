@@ -10,7 +10,7 @@
  *    - tocco sulla riga → apre il grafico di quel simbolo;
  *    - tocco su "+"     → lo aggiunge alla watchlist (✓ = già presente).
  *  Se lo strumento aggiunto ha uno storico corto, si apre subito la sua scheda
- *  per scegliere il "tappabuchi" (§4.2 B del brief).
+ *  per scegliere lo "storico integrativo" (§4.2 B del brief).
  *
  *  COME SI COLLEGA AL RESTO
  *  ------------------------
@@ -145,7 +145,7 @@ export function openSymbolSearch(initialQuery) {
       const entry = await addFromSearchResult(r, ISIN_REGEX.test(lastQuery.toUpperCase()) ? lastQuery.toUpperCase() : null);
       updateAddButton(btn, r.symbol);
       if (entry.shortHistory) {
-        // Storico corto: apro subito la scheda per scegliere il tappabuchi.
+        // Storico corto: apro subito la scheda per scegliere lo storico integrativo.
         sheet.close();
         openSymbolSheet(entry.id, { preselectBest: true });
       } else {

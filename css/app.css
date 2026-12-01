@@ -67,8 +67,11 @@ code { background: var(--bg-raised); padding: 1px 4px; border-radius: 3px; font-
 }
 .brand {
   display: flex; align-items: center; gap: 8px;
-  color: var(--text); text-decoration: none; font-weight: 600; font-size: 17px;
+  color: var(--text); text-decoration: none;
 }
+.brand-text { display: flex; flex-direction: column; line-height: 1.15; }
+.brand-name { font-weight: 600; font-size: 17px; }
+.brand-tagline { font-size: 11px; color: var(--text-dim); font-style: italic; }
 .icon-btn {
   display: grid; place-items: center; flex: 0 0 auto;
   width: 40px; height: 40px; border-radius: var(--radius);
@@ -78,7 +81,7 @@ code { background: var(--bg-raised); padding: 1px 4px; border-radius: 3px; font-
 }
 button.icon-btn:hover { color: var(--text); background: var(--border); }
 button.icon-btn:disabled { opacity: 0.5; cursor: default; }
-.icon-btn:hover, body[data-view="settings"] .icon-btn { color: var(--text); background: var(--border); }
+.icon-btn:hover, body[data-view="settings"] .topbar .icon-btn { color: var(--text); background: var(--border); }
 
 #view { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .noscript { padding: 16px; }
@@ -296,16 +299,20 @@ body[data-view="chart"] .tab-chart { color: var(--accent); }
 /* ---------------------------------------------------------------- vista impostazioni */
 .settings-view { padding: 16px; max-width: 640px; width: 100%; margin: 0 auto; overflow-y: auto; }
 .import-label { cursor: pointer; }
-.settings-view h1 { font-size: 20px; margin: 0 0 16px; }
+.settings-title { display: flex; align-items: center; gap: 4px; margin: -6px 0 12px -10px; }
+.settings-view h1 { font-size: 20px; margin: 0; }
+.row-top { margin-top: 12px; }
 .card {
   background: var(--bg-raised); border: 1px solid var(--border); border-radius: var(--radius);
   padding: 16px; margin-bottom: 16px;
 }
 .card h2 { font-size: 16px; margin: 0 0 12px; }
+.card > :last-child { margin-bottom: 0; } /* niente spazio vuoto in fondo al riquadro */
 .settings-form label { display: block; font-size: 13px; color: var(--text-dim); margin-bottom: 4px; }
 .settings-form input { width: 100%; }
 .hint { font-size: 13px; color: var(--text-dim); margin: 6px 0 12px; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; }
-.result { margin: 12px 0 0; font-size: 14px; min-height: 1.4em; }
+.result { margin: 12px 0 0; font-size: 14px; }
+.result:empty { display: none; } /* nessun esito da mostrare: niente spazio vuoto */
 .result.ok { color: var(--up); }
 .result.error { color: var(--down); }

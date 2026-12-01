@@ -120,8 +120,8 @@ Ricaricando la stessa pagina entro un minuto dovresti vedere un `HIT-...`.
 | `interval` | no (default `1d`) | `1h`, `1d`, `1wk` (il 4H lo calcola la PWA dalle candele 1h) |
 | `range` | no | `1h`: da `1d` a `2y` (default `6mo`) · `1d`: da `1mo` a `max` (default `2y`) · `1wk`: da `1y` a `max` (default `10y`) |
 | `fx` | no | coppia `EURxxx=X` (es. `EURUSD=X`): converte in EUR un titolo quotato in `xxx` |
-| `gapfill` | no | simbolo "tappabuchi" (es. `GLXY`): le sue candele riempiono il periodo **prima** della prima candela di `symbol` |
-| `gapfx` | no | coppia `EURxxx=X` per convertire in EUR il tappabuchi (es. `EURUSD=X`). Serve se il tappabuchi non è nella stessa valuta di `symbol` |
+| `gapfill` | no | simbolo "storico integrativo" (es. `GLXY`): le sue candele riempiono il periodo **prima** della prima candela di `symbol` |
+| `gapfx` | no | coppia `EURxxx=X` per convertire in EUR lo storico integrativo (es. `EURUSD=X`). Serve se lo storico integrativo non è nella stessa valuta di `symbol` |
 
 Risposta:
 ```json
@@ -140,7 +140,7 @@ Con `fx` si aggiungono `"originalCurrency": "USD"` e `"fx": "EURUSD=X"`.
 simbolo su Yahoo (secondi Unix), utile per capire se lo storico è "corto".
 
 Con `gapfill` (esempio: `/chart?symbol=0P0.DE&interval=1d&range=max&gapfill=GLXY&gapfx=EURUSD=X`)
-la risposta contiene **un'unica serie "cucita"**: candele del tappabuchi fino al giorno (o alla
+la risposta contiene **un'unica serie "cucita"**: candele dello storico integrativo fino al giorno (o alla
 settimana) precedente la prima candela di `symbol`, poi quelle di `symbol`. Campi in più:
 ```json
 "primaryFrom": 1793606400,
@@ -148,7 +148,7 @@ settimana) precedente la prima candela di `symbol`, poi quelle di `symbol`. Camp
              "originalCurrency": "USD", "fx": "EURUSD=X", "count": 367 }
 ```
 `primaryFrom` è l'orario della prima candela "vera": la PWA disegna sbiadite le candele precedenti
-e una linea verticale "da qui: XETRA". Se il tappabuchi non è disponibile la richiesta **non**
+e una linea verticale "da qui: XETRA". Se lo storico integrativo non è disponibile la richiesta **non**
 fallisce: arrivano solo le candele di `symbol` e un campo `"gapFillError": { "error", "message" }`.
 
 Cosa fa il Worker sulle candele:
@@ -174,7 +174,7 @@ Ricerca per ISIN, ticker o nome. Risposta: `{ "query": "...", "results": [ { "sy
 Fino a 25 simboli. Risposta: `{ "quotes": [ { "symbol", "name", "currency", "price", "previousClose", "change", "changePercent", "time" } ], "errors": [ { "symbol", "error" } ] }`.
 
 ### `GET /gapfill-candidates?symbol=0P0.DE`
-Propone i possibili "tappabuchi" per un simbolo con storico corto, ordinati per affidabilità.
+Propone i possibili "storici integrativi" per un simbolo con storico corto, ordinati per affidabilità.
 Cerca su Yahoo il nome dello strumento, tiene azioni ed ETF con uno storico **più lungo** e, per
 ognuno, calcola l'affidabilità: nei 6 mesi recenti, % di giorni in cui la chiusura del simbolo
 principale cade fra minimo e massimo della candela del candidato (convertita in EUR se serve).

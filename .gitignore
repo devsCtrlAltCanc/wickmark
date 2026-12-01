@@ -6,6 +6,7 @@
 # Questa riga è una rete di sicurezza nel caso ne finisca una copia qui.
 trades.json
 symbols.json
+watchlist.json
 
 # Segreti e configurazioni locali (token, variabili del Worker in sviluppo)
 .env

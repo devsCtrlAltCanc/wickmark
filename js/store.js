@@ -13,7 +13,7 @@
  *      "exchange": "Xetra", "type": "stock", "gapFill": null } ] }
  *
  *  L'ordine dell'array è l'ordine in cui le righe compaiono nella watchlist.
- *  gapFill = "tappabuchi" scelto dall'utente, es. { "yahoo": "GLXY", "fx": "EURUSD=X" }.
+ *  gapFill = "storico integrativo" scelto dall'utente, es. { "yahoo": "GLXY", "fx": "EURUSD=X" }.
  *
  *  Per ora (milestone 3) i dati stanno solo nel localStorage di questo
  *  dispositivo. Alla milestone 5 verranno sincronizzati con il repo privato
@@ -21,7 +21,7 @@
  *
  *  AVVISARE GLI ALTRI MODULI DEI CAMBIAMENTI
  *  -----------------------------------------
- *  Quando la watchlist cambia (aggiunta, rimozione, tappabuchi modificato)
+ *  Quando la watchlist cambia (aggiunta, rimozione, storico integrativo modificato)
  *  questo modulo "lancia" l'evento "wickmark:symbols-changed" sulla finestra.
  *  Chi deve aggiornarsi (watchlist, grafico) lo ascolta con
  *      window.addEventListener("wickmark:symbols-changed", funzione)

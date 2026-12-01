@@ -100,7 +100,7 @@ export function createWatchlistPanel(container, options) {
         <li class="watchlist-empty">
           La watchlist è vuota.<br>
           Tocca <b>+</b> per cercare un simbolo e aggiungerlo,
-          oppure importa un file <code>symbols.json</code> dalle <a href="#/settings">impostazioni</a>.
+          oppure importa una watchlist dalle <a href="#/settings">impostazioni</a>.
         </li>`;
       return;
     }

@@ -17,12 +17,12 @@
  *    GET /chart?symbol=SXR8.DE&interval=1d&range=2y[&fx=EURUSD=X]
  *              [&gapfill=GLXY&gapfx=EURUSD=X]
  *                                        → candele normalizzate (eventualmente in EUR),
- *                                          con l'eventuale "tappabuchi" cucito prima
+ *                                          con l'eventuale "storico integrativo" cucito prima
  *                                          dell'inizio dello storico (§4.2 B del brief)
  *    GET /search?q=US19260Q1076          → ricerca strumenti per ISIN / ticker / nome
  *    GET /quote?symbols=SXR8.DE,BTC-EUR  → ultimo prezzo e variazione del giorno
  *    GET /gapfill-candidates?symbol=0P0.DE
- *                                        → possibili "tappabuchi" per uno storico corto,
+ *                                        → possibili "storici integrativi" per uno storico corto,
  *                                          ordinati per affidabilità (§4.2 B del brief)
  *
  *  COME SI COLLEGA AL RESTO
@@ -209,7 +209,7 @@ async function handleChart(params, cors, ctx) {
   }
   validateFx(fx, "fx");
 
-  // Parametri del "tappabuchi" (gap fill, §4.2 B del brief): un secondo simbolo
+  // Parametri dello "storico integrativo" (gap fill, §4.2 B del brief): un secondo simbolo
   // le cui candele riempiono il periodo PRIMA dell'inizio dello storico del
   // simbolo principale (es. 0P0.DE esiste su Xetra solo da ottobre 2026: prima
   // si usano le candele di GLXY convertite in EUR).
@@ -250,9 +250,9 @@ async function handleChart(params, cors, ctx) {
     body.fx = fx;
   }
 
-  // --- 4. Tappabuchi (opzionale) --------------------------------------------
+  // --- 4. Storico integrativo (opzionale) --------------------------------------------
   if (gapSymbol) {
-    // Se il tappabuchi fallisce (simbolo sparito, Yahoo giù...) NON facciamo
+    // Se lo storico integrativo fallisce (simbolo sparito, Yahoo giù...) NON facciamo
     // fallire tutta la richiesta: restituiamo il grafico principale e
     // segnaliamo il problema in "gapFillError". Meglio un grafico parziale
     // che nessun grafico.
@@ -260,7 +260,7 @@ async function handleChart(params, cors, ctx) {
       const gap = await fetchConvertedChart(gapSymbol, gapFx, interval, range, intervalInfo.ttl, ctx);
       if (gap.currency !== chart.currency) {
         throw new HttpError(400, "gapfill_currency_mismatch",
-          `Il tappabuchi ${gapSymbol} è in ${gap.currency}, il simbolo principale in ${chart.currency}: ` +
+          `Lo storico integrativo ${gapSymbol} è in ${gap.currency}, il simbolo principale in ${chart.currency}: ` +
           `serve un cambio con 'gapfx' (es. EUR${gap.currency}=X)`);
       }
       const stitched = stitchGapFill(chart, gap, interval);
@@ -273,7 +273,7 @@ async function handleChart(params, cors, ctx) {
         timezone: gap.timezone,
         originalCurrency: gap.converted ? gap.originalCurrency : gap.currency,
         fx: gap.converted ? gapFx : null,
-        count: stitched.gapCount, // quante candele vengono dal tappabuchi
+        count: stitched.gapCount, // quante candele vengono dallo storico integrativo
       };
     } catch (err) {
       body.gapFillError = {
@@ -335,7 +335,7 @@ async function fetchConvertedChart(symbol, fx, interval, range, ttl, ctx) {
 }
 
 /**
- * "Cuce" due serie: le candele del tappabuchi fino al periodo PRECEDENTE la
+ * "Cuce" due serie: le candele dello storico integrativo fino al periodo PRECEDENTE la
  * prima candela principale, poi tutte le candele principali.
  *
  * Il confronto si fa per "periodo" (giorno o settimana) e non per orario
@@ -347,7 +347,7 @@ async function fetchConvertedChart(symbol, fx, interval, range, ttl, ctx) {
  * domenica; confrontando in UTC sbaglieremmo settimana.
  *
  * @param {object} primary   Serie principale (da fetchConvertedChart): usa candles e timezone.
- * @param {object} gap       Serie del tappabuchi (stessa valuta della principale).
+ * @param {object} gap       Serie dello storico integrativo (stessa valuta della principale).
  * @param {string} interval  "1h" | "1d" | "1wk".
  * @returns {{candles: Array<object>, primaryFrom: number|null, gapCount: number}}
  *          primaryFrom = orario della prima candela principale (dove la PWA
@@ -355,7 +355,7 @@ async function fetchConvertedChart(symbol, fx, interval, range, ttl, ctx) {
  */
 function stitchGapFill(primary, gap, interval) {
   if (primary.candles.length === 0) {
-    // Nel periodo richiesto il simbolo principale non ha candele: tutto tappabuchi.
+    // Nel periodo richiesto il simbolo principale non ha candele: tutto storico integrativo.
     return { candles: gap.candles, primaryFrom: null, gapCount: gap.candles.length };
   }
   const first = primary.candles[0];
@@ -721,7 +721,7 @@ const MAX_GAP_CANDIDATES = 8;
 const MIN_OVERLAP_DAYS = 10;
 
 /**
- * Gestisce GET /gapfill-candidates: propone i possibili "tappabuchi" per un
+ * Gestisce GET /gapfill-candidates: propone i possibili "storici integrativi" per un
  * simbolo con storico corto (§4.2 B del brief) e li ordina per affidabilità.
  *
  * COME TROVA I CANDIDATI
@@ -810,7 +810,7 @@ async function handleGapfillCandidates(params, cors, ctx) {
 }
 
 /**
- * Valuta un singolo candidato tappabuchi.
+ * Valuta un singolo candidato storico integrativo.
  *
  * @param {object} result   Risultato della ricerca (symbol, name, exchangeName, type).
  * @param {object} primary  Serie del simbolo principale (da fetchYahooChart).

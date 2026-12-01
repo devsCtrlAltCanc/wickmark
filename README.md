@@ -17,10 +17,10 @@ Progetto in sviluppo. Le istruzioni complete di installazione arriveranno in `do
 | `js/ui-watchlist.js` | watchlist (schermata a sé sul telefono, colonna a destra del grafico sul PC) |
 | `js/ui-chart.js` | vista Grafico: simbolo, stella, timeframe, righe informative |
 | `js/ui-symbol-search.js` | ricerca dei simboli e aggiunta alla watchlist |
-| `js/ui-symbol-sheet.js` | scheda dello strumento: tappabuchi, posizione, rimozione |
+| `js/ui-symbol-sheet.js` | scheda dello strumento: storico integrativo, posizione, rimozione |
 | `js/ui-sheet.js` | pannello dal basso ("bottom sheet") e avvisi brevi |
-| `js/ui-settings.js` | vista Impostazioni (Worker, export/import di `symbols.json`) |
-| `js/store.js` | watchlist (`symbols.json`) salvata nel browser |
+| `js/ui-settings.js` | vista Impostazioni (Worker, export/import della watchlist) |
+| `js/store.js` | watchlist (formato `symbols.json`, §6.1) salvata nel browser |
 | `js/chart.js` | disegno del grafico con Lightweight Charts |
 | `js/api-market.js` | chiamate al Worker (dati di mercato) |
 | `js/candles.js` | calcoli sulle candele (aggregazione 4H), modulo puro e testato |
@@ -43,12 +43,12 @@ python -m http.server 8000
 poi apri http://localhost:8000. Il Worker accetta sempre le richieste da `localhost`.
 Al primo avvio vai in **Impostazioni** (⚙) e inserisci l'indirizzo del Worker.
 
-Per caricare la watchlist: **Impostazioni → Importa symbols.json** (il file con i propri strumenti
-non sta nel repo pubblico: è escluso da `.gitignore`).
+Per caricare la watchlist: **Impostazioni → Importa watchlist** (il file `watchlist.json` con i
+propri strumenti non sta nel repo pubblico: è escluso da `.gitignore`).
 
 Indirizzi utili:
 - `#/watchlist` — watchlist (sul PC è già a destra del grafico)
 - `#/chart?symbol=SXR8.DE` — grafico di un simbolo Yahoo
 - `#/chart?symbol=COIN&fx=EURUSD=X` — titolo USA convertito in EUR
-- `#/chart?symbol=0P0.DE&gapfill=GLXY&gapfx=EURUSD=X` — con "tappabuchi" per lo storico mancante
+- `#/chart?symbol=0P0.DE&gapfill=GLXY&gapfx=EURUSD=X` — con "storico integrativo" per lo storico mancante
 - `tests.html` — test automatici

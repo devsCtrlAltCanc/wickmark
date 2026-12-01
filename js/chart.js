@@ -7,7 +7,7 @@
  *  ------------
  *  Disegna le candele ricevute dal Worker con l'aspetto di TradingView (tema
  *  scuro). Si occupa anche di:
- *    - candele SBIADITE per la parte "tappabuchi" (§4.2 B);
+ *    - candele SBIADITE per la parte "storico integrativo" (§4.2 B);
  *    - prezzi in formato italiano (virgola decimale);
  *    - orari mostrati nell'ora del dispositivo (vedi toDisplayTime).
  *  Più avanti (milestone 4) qui arriveranno i marker delle operazioni e la
@@ -50,8 +50,8 @@ const COLORS = {
   border: "#2a2e39",
   up: "#26a69a",                          // candela verde (chiusura > apertura)
   down: "#ef5350",                        // candela rossa
-  upFaded: "rgba(38, 166, 154, 0.35)",    // verde sbiadito (tappabuchi)
-  downFaded: "rgba(239, 83, 80, 0.35)",   // rosso sbiadito (tappabuchi)
+  upFaded: "rgba(38, 166, 154, 0.35)",    // verde sbiadito (storico integrativo)
+  downFaded: "rgba(239, 83, 80, 0.35)",   // rosso sbiadito (storico integrativo)
   watermark: "rgba(209, 212, 220, 0.06)",
 };
 

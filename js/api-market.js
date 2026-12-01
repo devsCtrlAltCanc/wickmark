@@ -68,8 +68,8 @@ export class MarketError extends Error {
  * @param {string} req.symbol       Simbolo Yahoo principale (es. "0P0.DE").
  * @param {string} req.timeframe    "1H" | "4H" | "1D" | "1W".
  * @param {string} [req.fx]         Cambio per convertire in EUR (es. "EURUSD=X").
- * @param {string} [req.gapfill]    Simbolo "tappabuchi" (es. "GLXY"), §4.2 B.
- * @param {string} [req.gapfx]      Cambio del tappabuchi (es. "EURUSD=X").
+ * @param {string} [req.gapfill]    Simbolo "storico integrativo" (es. "GLXY"), §4.2 B.
+ * @param {string} [req.gapfx]      Cambio dello storico integrativo (es. "EURUSD=X").
  * @returns {Promise<object>} La risposta del Worker (vedi worker.js) con le
  *          candele già nel timeframe richiesto. Campi principali:
  *          symbol, name, currency, exchangeName, timezone, priceHint,
@@ -100,7 +100,7 @@ export async function getChart(req) {
 }
 
 /**
- * Aggrega in 4H una serie che può essere "cucita" (tappabuchi + principale).
+ * Aggrega in 4H una serie che può essere "cucita" (storico integrativo + principale).
  * Le due parti vengono da borse diverse, con fusi e orari di apertura diversi:
  * le aggreghiamo separatamente, ognuna con il suo fuso, e poi le riuniamo.
  *
@@ -121,7 +121,7 @@ function aggregateStitched(data) {
   if (main4h.length > 0) {
     data.primaryFrom = main4h[0].time;
   }
-  // Se un blocco del tappabuchi finisse a cavallo, lo scarto per tenere gli
+  // Se un blocco dello storico integrativo finisse a cavallo, lo scarto per tenere gli
   // orari strettamente crescenti (richiesto dalla libreria dei grafici).
   const cleanGap = gap4h.filter(c => c.time < data.primaryFrom);
   return cleanGap.concat(main4h);
@@ -182,7 +182,7 @@ export async function getSymbolInfo(symbol) {
 }
 
 /**
- * Candidati "tappabuchi" per un simbolo con storico corto, già ordinati per
+ * Candidati per lo "storico integrativo" di un simbolo con storico corto, già ordinati per
  * affidabilità dal Worker (vedi /gapfill-candidates in worker.js).
  *
  * @param {string} symbol  Simbolo Yahoo principale.
