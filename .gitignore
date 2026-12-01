@@ -8,6 +8,9 @@ trades.json
 symbols.json
 watchlist.json
 
+# Cartella con i file personali da importare (export broker, Excel): mai nel repo
+import/
+
 # Segreti e configurazioni locali (token, variabili del Worker in sviluppo)
 .env
 .dev.vars

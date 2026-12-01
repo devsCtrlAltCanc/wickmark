@@ -81,6 +81,9 @@ code { background: var(--bg-raised); padding: 1px 4px; border-radius: 3px; font-
 }
 button.icon-btn:hover { color: var(--text); background: var(--border); }
 button.icon-btn:disabled { opacity: 0.5; cursor: default; }
+/* Il bordo di "focus" serve a chi usa la tastiera: lo mostro solo in quel caso
+   (:focus-visible), non dopo un clic o un tocco. */
+button:focus:not(:focus-visible) { outline: none; }
 .icon-btn:hover { color: var(--text); background: var(--border); }
 
 #view { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
