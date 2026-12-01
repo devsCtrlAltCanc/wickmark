@@ -42,6 +42,7 @@ const DEFAULTS = {
   workerUrl: "",        // es. "https://wickmark-proxy.<sottodominio>.workers.dev"
   timeframe: "1D",      // ultimo timeframe scelto sul grafico: 1H | 4H | 1D | 1W
   lastChart: null,      // ultimo grafico aperto: { symbol, fx, gapfill, gapfx }
+  sideHidden: false,    // PC: true = watchlist a destra del grafico nascosta
 };
 
 /**

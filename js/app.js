@@ -14,7 +14,8 @@
  *  parte dell'indirizzo dopo il "#" (hash), che il browser NON invia al server:
  *    .../wickmark/#/watchlist              → watchlist (schermata iniziale sul telefono)
  *    .../wickmark/#/chart?symbol=SXR8.DE   → grafico
- *    .../wickmark/#/settings               → impostazioni
+ *  Le impostazioni NON sono una schermata ma un pannello che si apre sopra
+ *  quella corrente (vedi openSettings in ui-settings.js).
  *  Quando l'hash cambia (link cliccato, tasto "indietro"), il browser genera
  *  l'evento "hashchange" e noi ridisegniamo la vista giusta.
  *  Vantaggio: funziona su GitHub Pages senza configurare nulla sul server, e
@@ -35,7 +36,7 @@
 
 import { renderChartView } from "./ui-chart.js";
 import { renderWatchlistView } from "./ui-watchlist.js";
-import { renderSettingsView } from "./ui-settings.js";
+import { openSettings } from "./ui-settings.js";
 
 /**
  * Tabella delle viste: percorso → funzione che la disegna.
@@ -44,7 +45,6 @@ import { renderSettingsView } from "./ui-settings.js";
 const ROUTES = {
   "/watchlist": renderWatchlistView,
   "/chart": renderChartView,
-  "/settings": renderSettingsView,
 };
 
 /**
@@ -83,6 +83,16 @@ function route() {
   let path = questionMark >= 0 ? hash.slice(0, questionMark) : hash;
   const query = questionMark >= 0 ? hash.slice(questionMark + 1) : "";
 
+  // Vecchio indirizzo delle impostazioni (es. salvato nei preferiti): mostro
+  // la schermata iniziale e apro il pannello sopra. replaceState cambia
+  // l'indirizzo senza aggiungere un passo alla cronologia del browser.
+  if (path === "/settings") {
+    history.replaceState(null, "", "#/");
+    route();
+    openSettings();
+    return;
+  }
+
   if (!ROUTES[path]) {
     path = defaultRoute();
   }
@@ -104,6 +114,20 @@ function route() {
 
   cleanupCurrentView = ROUTES[path](viewRoot, new URLSearchParams(query));
 }
+
+// Qualsiasi elemento con l'attributo data-open="settings" (l'ingranaggio in
+// alto, i link "impostazioni" nei messaggi) apre il pannello delle impostazioni.
+// Invece di collegare ogni elemento, ascolto i clic su tutta la pagina e
+// guardo se il clic è avvenuto dentro uno di quegli elementi ("delegation").
+// closest() risale dall'elemento cliccato verso l'alto cercando un antenato
+// che corrisponde al selettore.
+document.addEventListener("click", event => {
+  const trigger = event.target.closest('[data-open="settings"]');
+  if (trigger) {
+    event.preventDefault(); // se è un link, non cambiare indirizzo
+    openSettings();
+  }
+});
 
 // Ridisegno quando cambia l'hash, e una prima volta all'avvio.
 window.addEventListener("hashchange", route);

@@ -81,7 +81,7 @@ code { background: var(--bg-raised); padding: 1px 4px; border-radius: 3px; font-
 }
 button.icon-btn:hover { color: var(--text); background: var(--border); }
 button.icon-btn:disabled { opacity: 0.5; cursor: default; }
-.icon-btn:hover, body[data-view="settings"] .topbar .icon-btn { color: var(--text); background: var(--border); }
+.icon-btn:hover { color: var(--text); background: var(--border); }
 
 #view { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .noscript { padding: 16px; }
@@ -130,6 +130,8 @@ input:focus { outline: none; border-color: var(--accent); }
 .star-btn { font-size: 20px; }
 .star-btn.starred { color: var(--warn); }
 .more-btn { font-size: 20px; font-weight: 700; }
+.side-toggle { display: none; } /* compare solo sul PC (vedi @media più sotto) */
+.side-toggle.active { color: var(--accent); }
 
 /* Pulsanti dei timeframe "attaccati" fra loro (segmented control) */
 .tf-group { display: flex; flex: 0 0 auto; margin-left: auto; }
@@ -222,6 +224,8 @@ body[data-view="chart"] .tab-chart { color: var(--accent); }
     display: flex; flex: 0 0 320px; min-height: 0;
     border-left: 1px solid var(--border);
   }
+  .side-toggle { display: grid; }
+  .chart-view.side-hidden .chart-side { display: none; }
   .symbol-btn { max-width: 260px; }
 }
 
@@ -296,12 +300,11 @@ body[data-view="chart"] .tab-chart { color: var(--accent); }
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
 }
 
-/* ---------------------------------------------------------------- vista impostazioni */
-.settings-view { padding: 16px; max-width: 640px; width: 100%; margin: 0 auto; overflow-y: auto; }
-.import-label { cursor: pointer; }
-.settings-title { display: flex; align-items: center; gap: 4px; margin: -6px 0 12px -10px; }
-.settings-view h1 { font-size: 20px; margin: 0; }
+/* ---------------------------------------------------------------- pannello impostazioni */
+/* Dentro il pannello i riquadri hanno lo sfondo scuro, per staccarsi dal pannello. */
+.settings-panel .card { background: var(--bg); }
 .row-top { margin-top: 12px; }
+.import-label { cursor: pointer; }
 .card {
   background: var(--bg-raised); border: 1px solid var(--border); border-radius: var(--radius);
   padding: 16px; margin-bottom: 16px;

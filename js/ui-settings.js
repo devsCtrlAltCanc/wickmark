@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- *  ui-settings.js — la vista "Impostazioni"
+ *  ui-settings.js — il pannello "Impostazioni"
  * ============================================================================
  *
  *  A COSA SERVE
@@ -15,7 +15,10 @@
  *
  *  COME SI COLLEGA AL RESTO
  *  ------------------------
- *  - app.js chiama renderSettingsView() quando l'indirizzo è "#/settings";
+ *  - si apre con openSettings(): dall'ingranaggio in alto e dai link
+ *    "impostazioni" nei messaggi (app.js li collega tutti con data-open="settings");
+ *  - è un pannello SOPRA la schermata corrente (come la scheda strumento):
+ *    si chiude con ✕, toccando fuori o con Esc, e si torna dov'eri;
  *  - salva con config.js e store.js; verifica il Worker con api-market.js.
  * ============================================================================
  */
@@ -23,27 +26,21 @@
 import { getConfig, setConfig } from "./config.js";
 import { pingWorker } from "./api-market.js";
 import { exportSymbolsJson, importSymbolsJson, getSymbols } from "./store.js";
+import { openSheet } from "./ui-sheet.js";
 
 /**
- * Disegna la vista delle impostazioni.
+ * Apre il pannello delle impostazioni sopra la schermata corrente.
  *
- * @param {HTMLElement} root  Il contenitore della vista.
- * @returns {function(): void} Funzione di pulizia (qui non serve fare nulla).
+ * @returns {void}
  */
-export function renderSettingsView(root) {
+export function openSettings() {
   const config = getConfig();
+  const workerUrlBefore = config.workerUrl || "";
 
+  // Il contenuto del pannello: un <div> con i tre riquadri.
+  const root = document.createElement("div");
+  root.className = "settings-panel";
   root.innerHTML = `
-    <section class="settings-view">
-      <div class="settings-title">
-        <!-- Pulsante "indietro": torna alla schermata da cui si è arrivati -->
-        <button type="button" class="icon-btn back-btn" aria-label="Indietro" title="Indietro">
-          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor"
-               stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 5 8 12 15 19"/></svg>
-        </button>
-        <h1>Impostazioni</h1>
-      </div>
-
       <form class="card settings-form" autocomplete="off">
         <h2>Dati di mercato</h2>
         <label for="worker-url">Indirizzo del Worker Cloudflare</label>
@@ -76,19 +73,19 @@ export function renderSettingsView(root) {
           Grafici: <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a>
           Lightweight Charts™ — Copyright © 2025 TradingView, Inc., licenza Apache 2.0.
         </p>
-      </div>
-    </section>`;
+      </div>`;
 
-  // --- Indietro ---------------------------------------------------------------
-  // history.back() equivale al tasto "indietro" del browser. Se però le
-  // impostazioni sono la prima pagina aperta (es. link salvato) non c'è nulla
-  // a cui tornare: in quel caso vado alla schermata iniziale.
-  root.querySelector(".back-btn").addEventListener("click", () => {
-    if (history.length > 1) {
-      history.back();
-    } else {
-      location.hash = "#/";
-    }
+  openSheet({
+    title: "Impostazioni",
+    body: root,
+    // Alla chiusura: se l'indirizzo del Worker è cambiato, ridisegno la
+    // schermata sotto (es. il grafico che diceva "Worker non impostato").
+    // Lanciare a mano l'evento "hashchange" fa ripartire il router di app.js.
+    onClose: () => {
+      if ((getConfig().workerUrl || "") !== workerUrlBefore) {
+        window.dispatchEvent(new HashChangeEvent("hashchange"));
+      }
+    },
   });
 
   // --- Worker -----------------------------------------------------------------
@@ -146,8 +143,6 @@ export function renderSettingsView(root) {
       showResult(symbolsResult, "✗ " + err.message + " La watchlist NON è stata modificata.", false);
     }
   });
-
-  return () => {};
 }
 
 /**

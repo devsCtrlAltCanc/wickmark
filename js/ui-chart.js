@@ -12,7 +12,7 @@
  *    - i pulsanti dei timeframe 1H 4H 1D 1W;
  *    - sotto, le righe con nome, borse e periodi (storico integrativo compreso) e i
  *      valori della candela sotto il dito (apertura, massimo, minimo, chiusura);
- *    - sul PC, a destra, la watchlist.
+ *    - sul PC, a destra, la watchlist (nascondibile con il pulsante in alto a destra).
  *
  *  COME SI COLLEGA AL RESTO
  *  ------------------------
@@ -78,6 +78,12 @@ export function renderChartView(root, params) {
             ${Object.keys(TIMEFRAMES).map(tf =>
               `<button type="button" class="tf-btn" data-tf="${tf}">${tf}</button>`).join("")}
           </div>
+          <!-- Solo PC: mostra/nasconde la watchlist a destra -->
+          <button type="button" class="icon-btn side-toggle">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor"
+                 stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/>
+              <line x1="15" y1="4" x2="15" y2="20"/></svg>
+          </button>
         </div>
         <div class="infobar">
           <div class="info-title">
@@ -131,6 +137,22 @@ export function renderChartView(root, params) {
   moreBtn.addEventListener("click", () => {
     const entry = request && findByYahoo(request.symbol);
     if (entry) openSymbolSheet(entry.id);
+  });
+
+  // Mostra/nasconde la watchlist a destra (solo PC). La scelta viene ricordata.
+  const view = root.querySelector(".chart-view");
+  const sideToggle = root.querySelector(".side-toggle");
+  const applySide = hidden => {
+    view.classList.toggle("side-hidden", hidden); // il CSS nasconde la colonna
+    sideToggle.classList.toggle("active", !hidden);
+    sideToggle.title = hidden ? "Mostra la watchlist" : "Nascondi la watchlist";
+    sideToggle.setAttribute("aria-label", sideToggle.title);
+  };
+  applySide(config.sideHidden);
+  sideToggle.addEventListener("click", () => {
+    const hidden = !view.classList.contains("side-hidden");
+    setConfig({ sideHidden: hidden });
+    applySide(hidden);
   });
 
   tfButtons.forEach(btn => {
@@ -346,7 +368,8 @@ export function renderChartView(root, params) {
     elMessage.textContent = text;
     if (linkSettings) {
       const a = document.createElement("a");
-      a.href = "#/settings";
+      a.href = "#";
+      a.dataset.open = "settings"; // app.js apre il pannello delle impostazioni
       a.className = "btn";
       a.textContent = "Apri le impostazioni";
       elMessage.appendChild(document.createElement("br"));
