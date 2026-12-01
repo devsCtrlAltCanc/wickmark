@@ -1,0 +1,27 @@
+# ----------------------------------------------------------------------------
+#  wrangler.toml — configurazione del Cloudflare Worker "wickmark-proxy"
+# ----------------------------------------------------------------------------
+#  Lo legge "wrangler", lo strumento a riga di comando di Cloudflare, quando
+#  esegui "npx wrangler deploy" (pubblica) o "npx wrangler dev" (prova in locale).
+#  Se pubblichi incollando il codice dalla dashboard, questo file non serve:
+#  le stesse impostazioni si fanno a mano (vedi README.md).
+# ----------------------------------------------------------------------------
+
+# Nome del Worker: diventa parte dell'URL → https://wickmark-proxy.<tuo-sottodominio>.workers.dev
+name = "wickmark-proxy"
+
+# File con il codice
+main = "worker.js"
+
+# Data di "compatibilità": fissa il comportamento del runtime Cloudflare a
+# quello di questa data, così aggiornamenti futuri non cambiano il funzionamento.
+compatibility_date = "2026-11-01"
+
+# Pubblica sul sottodominio gratuito *.workers.dev
+workers_dev = true
+
+# Variabili d'ambiente (non segrete): le legge il codice come env.NOME.
+[vars]
+# Origini (siti) autorizzate a chiamare il Worker, separate da virgola.
+# localhost e 127.0.0.1 sono sempre consentiti per lo sviluppo.
+ALLOWED_ORIGINS = "https://devsctrlaltcanc.github.io"
