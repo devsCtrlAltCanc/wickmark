@@ -6,3 +6,40 @@ Web app (PWA) che mostra grafici a candele e le operazioni di acquisto/vendita
 dell'utente, con la linea del prezzo medio di carico (PMC).
 
 Progetto in sviluppo. Le istruzioni complete di installazione arriveranno in `docs/SETUP.md`.
+
+## Struttura
+
+| Percorso | Contenuto |
+|---|---|
+| `index.html` | l'unica pagina dell'app (scheletro: barra in alto + contenitore delle viste) |
+| `css/app.css` | aspetto (tema scuro in stile TradingView) |
+| `js/app.js` | avvio e "router": sceglie la vista in base all'indirizzo (`#/chart`, `#/settings`) |
+| `js/ui-chart.js` | vista Grafico: simbolo, timeframe, barra informazioni |
+| `js/ui-settings.js` | vista Impostazioni |
+| `js/chart.js` | disegno del grafico con Lightweight Charts |
+| `js/api-market.js` | chiamate al Worker (dati di mercato) |
+| `js/candles.js` | calcoli sulle candele (aggregazione 4H), modulo puro e testato |
+| `js/config.js` | impostazioni salvate nel browser (`localStorage`) |
+| `js/format.js` | numeri e date in formato italiano |
+| `tests.html` | test automatici eseguiti nel browser |
+| `worker/` | il Cloudflare Worker che fa da proxy verso Yahoo Finance (vedi `worker/README.md`) |
+
+Nessun framework e nessuna build: si modifica un file, si fa commit e GitHub Pages pubblica.
+
+## Provare in locale
+
+I moduli JavaScript (`import`/`export`) non funzionano aprendo `index.html` con doppio clic
+(`file://`): serve un piccolo server web. Dalla cartella del progetto:
+
+```
+python -m http.server 8000
+```
+
+poi apri http://localhost:8000. Il Worker accetta sempre le richieste da `localhost`.
+Al primo avvio vai in **Impostazioni** (⚙) e inserisci l'indirizzo del Worker.
+
+Indirizzi utili:
+- `#/chart?symbol=SXR8.DE` — grafico di un simbolo Yahoo
+- `#/chart?symbol=COIN&fx=EURUSD=X` — titolo USA convertito in EUR
+- `#/chart?symbol=0P0.DE&gapfill=GLXY&gapfx=EURUSD=X` — con "tappabuchi" per lo storico mancante
+- `tests.html` — test automatici

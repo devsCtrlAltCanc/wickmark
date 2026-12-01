@@ -120,18 +120,36 @@ Ricaricando la stessa pagina entro un minuto dovresti vedere un `HIT-...`.
 | `interval` | no (default `1d`) | `1h`, `1d`, `1wk` (il 4H lo calcola la PWA dalle candele 1h) |
 | `range` | no | `1h`: da `1d` a `2y` (default `6mo`) · `1d`: da `1mo` a `max` (default `2y`) · `1wk`: da `1y` a `max` (default `10y`) |
 | `fx` | no | coppia `EURxxx=X` (es. `EURUSD=X`): converte in EUR un titolo quotato in `xxx` |
+| `gapfill` | no | simbolo "tappabuchi" (es. `GLXY`): le sue candele riempiono il periodo **prima** della prima candela di `symbol` |
+| `gapfx` | no | coppia `EURxxx=X` per convertire in EUR il tappabuchi (es. `EURUSD=X`). Serve se il tappabuchi non è nella stessa valuta di `symbol` |
 
 Risposta:
 ```json
 {
   "symbol": "SXR8.DE", "name": "iShares Core S&P 500 UCITS ETF USD (Acc)",
   "currency": "EUR", "exchange": "GER", "exchangeName": "XETRA",
-  "timezone": "Europe/Berlin", "interval": "1d", "range": "2y",
+  "timezone": "Europe/Berlin", "priceHint": 2, "firstTradeDate": 1274252400,
+  "interval": "1d", "range": "2y",
   "converted": false,
   "candles": [ { "time": 1796112000, "open": 729, "high": 729.36, "low": 727.62, "close": 728.72, "volume": 12028 } ]
 }
 ```
 Con `fx` si aggiungono `"originalCurrency": "USD"` e `"fx": "EURUSD=X"`.
+
+`priceHint` = decimali usati da Yahoo per i prezzi. `firstTradeDate` = inizio dello storico del
+simbolo su Yahoo (secondi Unix), utile per capire se lo storico è "corto".
+
+Con `gapfill` (esempio: `/chart?symbol=0P0.DE&interval=1d&range=max&gapfill=GLXY&gapfx=EURUSD=X`)
+la risposta contiene **un'unica serie "cucita"**: candele del tappabuchi fino al giorno (o alla
+settimana) precedente la prima candela di `symbol`, poi quelle di `symbol`. Campi in più:
+```json
+"primaryFrom": 1793606400,
+"gapFill": { "symbol": "GLXY", "name": "...", "exchangeName": "NasdaqGS", "timezone": "America/New_York",
+             "originalCurrency": "USD", "fx": "EURUSD=X", "count": 367 }
+```
+`primaryFrom` è l'orario della prima candela "vera": la PWA disegna sbiadite le candele precedenti
+e una linea verticale "da qui: XETRA". Se il tappabuchi non è disponibile la richiesta **non**
+fallisce: arrivano solo le candele di `symbol` e un campo `"gapFillError": { "error", "message" }`.
 
 Cosa fa il Worker sulle candele:
 - scarta quelle con valori mancanti (Yahoo ne invia, soprattutto nelle ore senza scambi);
@@ -140,7 +158,10 @@ Cosa fa il Worker sulle candele:
 - unisce alla candela precedente il "tick" finale che Yahoo aggiunge con l'orario attuale
   (es. 10:14 dentro la candela delle 10:00);
 - con `fx`, per ogni candela usa il cambio dell'ultima candela di cambio disponibile a
-  quell'orario: `prezzo EUR = prezzo USD / EURUSD`.
+  quell'orario: `prezzo EUR = prezzo USD / EURUSD`;
+- con `range=max` chiede a Yahoo il periodo esplicito `period1=0&period2=<adesso>`: con
+  `range=max` Yahoo **ignora l'intervallo** e sceglie lui la granularità (es. chiedi `1wk` e
+  ricevi candele giornaliere o mensili). Scoperto alla milestone 2.
 
 ### `GET /search?q=...`
 Ricerca per ISIN, ticker o nome. Risposta: `{ "query": "...", "results": [ { "symbol", "name", "exchange", "exchangeName", "type", "typeName" } ] }`.
@@ -157,7 +178,8 @@ Sempre JSON, con lo status HTTP corretto:
 ```json
 { "error": "symbol_not_found", "message": "Nessun dato per il simbolo X", "detail": "..." }
 ```
-Codici: `bad_symbol`, `bad_interval`, `bad_range`, `bad_fx`, `currency_mismatch`, `bad_query`,
+Codici: `bad_symbol`, `bad_interval`, `bad_range`, `bad_fx`, `bad_gapfill`, `bad_gapfx`,
+`currency_mismatch`, `bad_query`,
 `bad_symbols`, `too_many_symbols` (400) · `origin_not_allowed` (403) · `not_found`,
 `symbol_not_found` (404) · `method_not_allowed` (405) · `upstream_error`,
 `upstream_unreachable`, `upstream_bad_response`, `fx_unavailable` (502) · `internal_error` (500).

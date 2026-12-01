@@ -1,0 +1,191 @@
+/*
+ * ============================================================================
+ *  app.css — aspetto di tutta l'app Wickmark
+ * ============================================================================
+ *  Tema scuro in stile TradingView. Pensato prima di tutto per il telefono
+ *  (larghezza ~390 px), poi si adatta al PC.
+ *
+ *  Le "variabili CSS" (--nome) definite in :root si usano ovunque con
+ *  var(--nome): per cambiare un colore in tutta l'app basta modificarlo qui.
+ *  I colori del grafico stanno invece in js/chart.js (COLORS).
+ * ============================================================================
+ */
+
+:root {
+  --bg: #131722;          /* sfondo principale (come il grafico) */
+  --bg-raised: #1e222d;   /* sfondo di barre, schede, caselle */
+  --border: #2a2e39;
+  --text: #d1d4dc;
+  --text-dim: #787b86;
+  --accent: #2962ff;      /* blu TradingView: pulsanti principali, selezioni */
+  --up: #26a69a;
+  --down: #ef5350;
+  --warn: #f0b90b;
+  --radius: 6px;
+  --topbar-h: 48px;
+}
+
+/* box-sizing: border-box → larghezza e altezza includono bordo e padding
+   (molto più intuitivo del comportamento predefinito). */
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 15px;
+  -webkit-text-size-adjust: 100%; /* iPhone: non ingrandire il testo in orizzontale */
+}
+
+body {
+  /* Layout a colonna: barra in alto + vista che occupa il resto.
+     100dvh = altezza "dinamica" dello schermo (tiene conto delle barre del
+     browser sul telefono, a differenza di 100vh). */
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  /* Margini sicuri per iPhone con il "notch" */
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+a { color: var(--accent); }
+code { background: var(--bg-raised); padding: 1px 4px; border-radius: 3px; font-size: 0.9em; }
+
+/* ---------------------------------------------------------------- barra in alto */
+.topbar {
+  flex: 0 0 auto;
+  height: calc(var(--topbar-h) + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) 8px 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--bg-raised);
+  border-bottom: 1px solid var(--border);
+}
+.brand {
+  display: flex; align-items: center; gap: 8px;
+  color: var(--text); text-decoration: none; font-weight: 600; font-size: 17px;
+}
+.icon-btn {
+  display: grid; place-items: center;
+  width: 40px; height: 40px; border-radius: var(--radius);
+  color: var(--text-dim);
+}
+.icon-btn:hover, body[data-view="settings"] .icon-btn { color: var(--text); background: var(--border); }
+
+#view { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.noscript { padding: 16px; }
+
+/* ---------------------------------------------------------------- pulsanti e caselle */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 36px; padding: 0 14px;
+  border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--bg-raised); color: var(--text);
+  font: inherit; font-size: 14px; text-decoration: none; cursor: pointer;
+}
+.btn:hover { border-color: var(--text-dim); }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+input[type="text"], input[type="url"] {
+  min-height: 36px; padding: 0 10px;
+  border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--bg); color: var(--text);
+  font: inherit; font-size: 16px; /* 16px: sotto questa misura iPhone zooma la pagina al tocco */
+}
+input:focus { outline: none; border-color: var(--accent); }
+
+/* ---------------------------------------------------------------- vista grafico */
+.chart-view { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+
+.toolbar {
+  display: flex; flex-wrap: wrap; gap: 8px;
+  padding: 8px;
+  border-bottom: 1px solid var(--border);
+}
+/* La casella del simbolo si allunga fino a 360px; sotto i ~140px di spazio
+   i pulsanti dei timeframe vanno a capo su una seconda riga. */
+.symbol-form { display: flex; gap: 6px; flex: 1 1 140px; max-width: 360px; }
+.symbol-form .btn { padding: 0 10px; }
+/* width: 0 + flex: 1 → la casella occupa lo spazio rimasto ma può anche
+   restringersi (di suo una casella di testo ha una larghezza minima). */
+.symbol-form input { flex: 1 1 0; width: 0; min-width: 0; text-transform: uppercase; }
+.symbol-form input::placeholder { text-transform: none; }
+
+/* Pulsanti dei timeframe "attaccati" fra loro (segmented control) */
+.tf-group { display: flex; flex: 0 0 auto; margin-left: auto; }
+.tf-btn {
+  min-width: 44px; min-height: 36px; padding: 0 8px;
+  border: 1px solid var(--border); background: var(--bg-raised); color: var(--text-dim);
+  font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+}
+.tf-btn + .tf-btn { border-left: none; }
+.tf-btn:first-child { border-radius: var(--radius) 0 0 var(--radius); }
+.tf-btn:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
+.tf-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+.infobar { padding: 6px 10px 4px; font-size: 13px; line-height: 1.5; }
+.info-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.info-symbol { font-size: 15px; margin-right: 6px; }
+.info-name, .info-meta { color: var(--text-dim); }
+.info-ohlc { display: flex; flex-wrap: wrap; column-gap: 10px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.info-ohlc b { font-weight: 500; }
+.up { color: var(--up); }
+.down { color: var(--down); }
+
+.badge {
+  display: inline-block; padding: 0 6px; border-radius: 3px;
+  font-size: 11px; font-weight: 600; line-height: 18px; white-space: nowrap;
+}
+.badge-fx   { background: rgba(41, 98, 255, 0.2); color: #8ab4ff; }
+.badge-gap  { background: rgba(240, 185, 11, 0.15); color: var(--warn); }
+.badge-info { background: var(--border); color: var(--text); }
+.badge-warn { background: rgba(239, 83, 80, 0.2); color: var(--down); }
+
+/* Il grafico riempie tutto lo spazio rimasto. position: relative serve per
+   posizionare sopra di esso il messaggio e la linea "da qui: XETRA". */
+.chart-wrap { position: relative; flex: 1 1 auto; min-height: 200px; }
+.chart { position: absolute; inset: 0; }
+
+.chart-message {
+  position: absolute; inset: 0; z-index: 3;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  padding: 24px; text-align: center; white-space: pre-line;
+  background: var(--bg); color: var(--text-dim);
+}
+.chart-message.soft { background: rgba(19, 23, 34, 0.6); }
+.chart-message[hidden] { display: none; }
+
+/* Linea verticale tratteggiata dove finisce il tappabuchi */
+.chart-switch-line {
+  position: absolute; top: 0; bottom: 28px; /* 28px: lascia libero l'asse dei tempi */
+  width: 0; border-left: 1px dashed var(--warn);
+  pointer-events: none; /* non blocca tocchi e trascinamenti sul grafico */
+  z-index: 2;
+}
+.chart-switch-line[hidden] { display: none; }
+.chart-switch-line span {
+  position: absolute; top: 6px; left: 4px;
+  padding: 1px 5px; border-radius: 3px;
+  background: rgba(240, 185, 11, 0.15); color: var(--warn);
+  font-size: 11px; font-weight: 600; white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------- vista impostazioni */
+.settings-view { padding: 16px; max-width: 640px; width: 100%; margin: 0 auto; overflow-y: auto; }
+.settings-view h1 { font-size: 20px; margin: 0 0 16px; }
+.card {
+  background: var(--bg-raised); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 16px; margin-bottom: 16px;
+}
+.card h2 { font-size: 16px; margin: 0 0 12px; }
+.settings-form label { display: block; font-size: 13px; color: var(--text-dim); margin-bottom: 4px; }
+.settings-form input { width: 100%; }
+.hint { font-size: 13px; color: var(--text-dim); margin: 6px 0 12px; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; }
+.result { margin: 12px 0 0; font-size: 14px; min-height: 1.4em; }
+.result.ok { color: var(--up); }
+.result.error { color: var(--down); }

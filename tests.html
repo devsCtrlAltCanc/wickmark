@@ -1,0 +1,199 @@
+<!doctype html>
+<!--
+  tests.html — test automatici dei moduli "puri" di Wickmark, eseguiti nel browser.
+
+  COME SI USA
+  Apri la pagina (in locale o su GitHub Pages: .../wickmark/tests.html).
+  Ogni riga verde è un test superato, ogni riga rossa un test fallito con il
+  dettaglio di cosa ci si aspettava e cosa è uscito. In fondo c'è il totale.
+
+  COSA VIENE PROVATO
+  - js/candles.js: aggregazione delle candele da 1 ora in candele da 4 ore.
+  - (milestone 4) js/pmc.js: calcolo del prezzo medio di carico.
+
+  Non serve nessun framework di test: test() e assertEqual() sono definiti qui
+  sotto, in poche righe. Paragone C#: è un mini-NUnit fatto a mano.
+-->
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wickmark — test</title>
+  <style>
+    body { background: #131722; color: #d1d4dc; font: 14px/1.5 system-ui, sans-serif; padding: 16px; }
+    h1 { font-size: 20px; } h2 { font-size: 16px; margin-top: 24px; }
+    .pass { color: #26a69a; } .fail { color: #ef5350; }
+    pre { white-space: pre-wrap; margin: 4px 0 8px 20px; color: #787b86; }
+    #summary { font-weight: 700; font-size: 16px; margin-top: 24px; }
+  </style>
+</head>
+<body>
+  <h1>Wickmark — test</h1>
+  <div id="out"></div>
+  <p id="summary"></p>
+
+  <script type="module">
+    import { aggregate4h, localDayAndMinute } from "./js/candles.js";
+
+    // ------------------------------------------------------------------
+    //  Mini "framework" di test
+    // ------------------------------------------------------------------
+    const out = document.getElementById("out");
+    let passed = 0;
+    let failed = 0;
+
+    /** Scrive un titolo di sezione. @param {string} title */
+    function section(title) {
+      const h = document.createElement("h2");
+      h.textContent = title;
+      out.appendChild(h);
+    }
+
+    /**
+     * Esegue un test: se la funzione lancia un errore il test è fallito.
+     * @param {string}   name  Descrizione del test.
+     * @param {function} fn    Codice del test.
+     */
+    function test(name, fn) {
+      const line = document.createElement("div");
+      try {
+        fn();
+        passed++;
+        line.className = "pass";
+        line.textContent = "✓ " + name;
+      } catch (err) {
+        failed++;
+        line.className = "fail";
+        line.textContent = "✗ " + name;
+        const pre = document.createElement("pre");
+        pre.textContent = err.message;
+        line.appendChild(pre);
+      }
+      out.appendChild(line);
+    }
+
+    /**
+     * Confronta due valori (anche oggetti e array, tramite JSON).
+     * @param {*} actual    Valore ottenuto.
+     * @param {*} expected  Valore atteso.
+     * @param {string} [what]  Cosa si sta confrontando (per il messaggio).
+     */
+    function assertEqual(actual, expected, what) {
+      const a = JSON.stringify(actual);
+      const e = JSON.stringify(expected);
+      if (a !== e) {
+        throw new Error(`${what || "valore"}:\n  atteso:   ${e}\n  ottenuto: ${a}`);
+      }
+    }
+
+    // ------------------------------------------------------------------
+    //  Dati di prova
+    // ------------------------------------------------------------------
+
+    /** Secondi Unix di una data/ora UTC. Mese 1–12 (non 0–11 come in Date.UTC). */
+    function utc(y, mo, d, h, mi) {
+      return Date.UTC(y, mo - 1, d, h, mi || 0) / 1000;
+    }
+
+    /** Crea una candela di prova con valori semplici da controllare a mano. */
+    function candle(time, open, high, low, close, volume) {
+      return { time, open, high, low, close, volume };
+    }
+
+    // ------------------------------------------------------------------
+    //  Test di candles.js
+    // ------------------------------------------------------------------
+    section("candles.js — localDayAndMinute");
+
+    test("Berlino d'inverno: 08:00 UTC = 09:00 locali", () => {
+      const r = localDayAndMinute(utc(2026, 11, 2, 8), "Europe/Berlin");
+      assertEqual(r.minute, 9 * 60, "minuto");
+      assertEqual(r.day, Date.UTC(2026, 10, 2) / 86400000, "giorno");
+    });
+
+    test("Berlino d'estate: 07:00 UTC = 09:00 locali", () => {
+      assertEqual(localDayAndMinute(utc(2026, 7, 1, 7), "Europe/Berlin").minute, 9 * 60, "minuto");
+    });
+
+    test("New York: 23:30 locali cadono nel giorno locale, non in quello UTC", () => {
+      // 04:30 UTC del 3/11 = 23:30 del 2/11 a New York (UTC-5)
+      const r = localDayAndMinute(utc(2026, 11, 3, 4, 30), "America/New_York");
+      assertEqual(r.day, Date.UTC(2026, 10, 2) / 86400000, "giorno");
+      assertEqual(r.minute, 23 * 60 + 30, "minuto");
+    });
+
+    section("candles.js — aggregate4h");
+
+    test("Xetra: 9 ore (09–17) → blocchi 09, 13, 17", () => {
+      // Ore 09..17 di Berlino = 08..16 UTC (inverno)
+      const hours = [];
+      for (let h = 8; h <= 16; h++) {
+        hours.push(candle(utc(2026, 11, 2, h), 10 + h, 20 + h, h, 11 + h, 100));
+      }
+      const r = aggregate4h(hours, "Europe/Berlin");
+      assertEqual(r.length, 3, "numero di candele");
+      assertEqual(r.map(c => c.time), [utc(2026, 11, 2, 8), utc(2026, 11, 2, 12), utc(2026, 11, 2, 16)], "orari");
+      // Primo blocco: ore UTC 8,9,10,11
+      assertEqual(r[0], { time: utc(2026, 11, 2, 8), open: 18, high: 31, low: 8, close: 22, volume: 400 }, "primo blocco");
+      // Ultimo blocco: solo l'ora UTC 16
+      assertEqual(r[2], { time: utc(2026, 11, 2, 16), open: 26, high: 36, low: 16, close: 27, volume: 100 }, "ultimo blocco");
+    });
+
+    test("Ore mancanti: il blocco tiene l'orario teorico di inizio", () => {
+      // Seduta normale il 2/11 (stabilisce l'apertura alle 09:00 di Berlino),
+      // il 3/11 manca l'ora delle 09:00 e delle 10:00: la prima è alle 11:00.
+      const data = [
+        candle(utc(2026, 11, 2, 8), 1, 2, 0.5, 1.5, 10),
+        candle(utc(2026, 11, 3, 10), 5, 6, 4, 5.5, 10),
+        candle(utc(2026, 11, 3, 11), 5.5, 7, 5, 6, 10),
+      ];
+      const r = aggregate4h(data, "Europe/Berlin");
+      assertEqual(r.length, 2, "numero di candele");
+      assertEqual(r[1].time, utc(2026, 11, 3, 8), "inizio del blocco del 3/11 (09:00 Berlino)");
+      assertEqual([r[1].open, r[1].high, r[1].low, r[1].close], [5, 7, 4, 6], "OHLC");
+    });
+
+    test("Borsa USA: apertura alle 09:30 di New York", () => {
+      // 09:30..15:30 di New York = 14:30..20:30 UTC (inverno), 7 candele
+      const data = [];
+      for (let h = 14; h <= 20; h++) {
+        data.push(candle(utc(2026, 11, 2, h, 30), 1, 2, 0, 1, 1));
+      }
+      const r = aggregate4h(data, "America/New_York");
+      assertEqual(r.map(c => c.time), [utc(2026, 11, 2, 14, 30), utc(2026, 11, 2, 18, 30)], "orari 09:30 e 13:30 NY");
+      assertEqual(r.map(c => c.volume), [4, 3], "volumi");
+    });
+
+    test("Crypto (UTC, 24 ore): blocchi 00, 04, 08, ...", () => {
+      const data = [];
+      for (let h = 0; h < 24; h++) {
+        data.push(candle(utc(2026, 11, 2, h), h, h + 1, h - 1, h + 0.5, 1));
+      }
+      const r = aggregate4h(data, "UTC");
+      assertEqual(r.length, 6, "numero di candele");
+      assertEqual(r.map(c => c.time), [0, 4, 8, 12, 16, 20].map(h => utc(2026, 11, 2, h)), "orari");
+      assertEqual([r[5].open, r[5].high, r[5].low, r[5].close], [20, 24, 19, 23.5], "ultimo blocco");
+    });
+
+    test("Serie vuota → nessuna candela", () => {
+      assertEqual(aggregate4h([], "UTC"), [], "risultato");
+    });
+
+    test("L'array in ingresso non viene modificato", () => {
+      const data = [candle(utc(2026, 11, 2, 0), 1, 2, 0, 1, 1), candle(utc(2026, 11, 2, 1), 1, 3, 0, 2, 1)];
+      const copy = JSON.stringify(data);
+      aggregate4h(data, "UTC");
+      assertEqual(JSON.stringify(data), copy, "dati originali");
+    });
+
+    // ------------------------------------------------------------------
+    //  Riepilogo
+    // ------------------------------------------------------------------
+    const summary = document.getElementById("summary");
+    summary.textContent = `${passed} superati, ${failed} falliti`;
+    summary.className = failed === 0 ? "pass" : "fail";
+    // Utile per i controlli automatici: il titolo della scheda mostra l'esito.
+    document.title = (failed === 0 ? "OK " : "FAIL ") + document.title;
+  </script>
+</body>
+</html>

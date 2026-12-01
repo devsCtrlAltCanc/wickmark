@@ -15,13 +15,16 @@
  *  --------
  *    GET /                               → informazioni sul servizio (test rapido)
  *    GET /chart?symbol=SXR8.DE&interval=1d&range=2y[&fx=EURUSD=X]
- *                                        → candele normalizzate (eventualmente in EUR)
+ *              [&gapfill=GLXY&gapfx=EURUSD=X]
+ *                                        → candele normalizzate (eventualmente in EUR),
+ *                                          con l'eventuale "tappabuchi" cucito prima
+ *                                          dell'inizio dello storico (§4.2 B del brief)
  *    GET /search?q=US19260Q1076          → ricerca strumenti per ISIN / ticker / nome
  *    GET /quote?symbols=SXR8.DE,BTC-EUR  → ultimo prezzo e variazione del giorno
  *
  *  COME SI COLLEGA AL RESTO
  *  ------------------------
- *  - La PWA (js/api-market.js, milestone 2) chiamerà questi endpoint.
+ *  - La PWA (js/api-market.js) chiama questi endpoint.
  *  - La configurazione (origini consentite) arriva da variabili d'ambiente,
  *    definite in wrangler.toml oppure nella dashboard di Cloudflare.
  *  - Istruzioni di pubblicazione: worker/README.md.
@@ -41,7 +44,7 @@
 // "const" dichiara una costante (come "const"/"readonly" in C#).
 
 /** Versione del Worker: compare nella risposta di "/" per capire cosa è pubblicato. */
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 
 /** Indirizzo base delle API di Yahoo Finance (non ufficiali). */
 const YAHOO_BASE = "https://query1.finance.yahoo.com";
@@ -199,51 +202,210 @@ async function handleChart(params, cors, ctx) {
     throw new HttpError(400, "bad_range",
       `Periodo '${range}' non ammesso per l'intervallo ${interval}. Ammessi: ${intervalInfo.ranges.join(", ")}`);
   }
-  // "let" dichiara una variabile modificabile (a differenza di "const").
-  let fxCurrency = null;
-  if (fx) {
-    const match = FX_REGEX.exec(fx);
-    if (!match) {
-      throw new HttpError(400, "bad_fx", "Parametro 'fx' non valido: atteso formato EURxxx=X (es. EURUSD=X)");
-    }
-    fxCurrency = match[1]; // es. "USD"
+  validateFx(fx, "fx");
+
+  // Parametri del "tappabuchi" (gap fill, §4.2 B del brief): un secondo simbolo
+  // le cui candele riempiono il periodo PRIMA dell'inizio dello storico del
+  // simbolo principale (es. 0P0.DE esiste su Xetra solo da ottobre 2026: prima
+  // si usano le candele di GLXY convertite in EUR).
+  const gapSymbol = params.get("gapfill");
+  const gapFx = params.get("gapfx");
+  if (gapSymbol && !SYMBOL_REGEX.test(gapSymbol)) {
+    throw new HttpError(400, "bad_gapfill", "Parametro 'gapfill' non valido");
   }
-
-  // --- 2. Scarico le candele del titolo -------------------------------------
-  const chart = await fetchYahooChart(symbol, interval, range, intervalInfo.ttl, ctx);
-
-  // --- 3. Conversione di valuta (opzionale) ---------------------------------
-  let candles = chart.candles;
-  let converted = false;
-  if (fx) {
-    if (chart.currency !== fxCurrency) {
-      throw new HttpError(400, "currency_mismatch",
-        `Il simbolo ${symbol} è quotato in ${chart.currency}, ma la coppia ${fx} converte da ${fxCurrency}`);
-    }
-    const fxChart = await fetchYahooChart(fx, interval, range, intervalInfo.ttl, ctx);
-    candles = convertCandles(candles, fxChart.candles);
-    converted = true;
+  if (gapFx && !gapSymbol) {
+    throw new HttpError(400, "bad_gapfx", "Il parametro 'gapfx' richiede anche 'gapfill'");
   }
+  validateFx(gapFx, "gapfx");
 
-  // --- 4. Risposta nel formato concordato (§5.1 del brief) ------------------
+  // --- 2. Candele del simbolo principale (eventualmente convertite) ---------
+  const chart = await fetchConvertedChart(symbol, fx, interval, range, intervalInfo.ttl, ctx);
+
+  // --- 3. Risposta nel formato concordato (§5.1 del brief) ------------------
   // L'oggetto letterale { a: 1, b: 2 } è come un "new { a = 1, b = 2 }" in C#.
   const body = {
     symbol: chart.symbol,
     name: chart.name,
-    currency: converted ? "EUR" : chart.currency,
+    currency: chart.currency,
     exchange: chart.exchange,
     exchangeName: chart.exchangeName,
     timezone: chart.timezone,
+    priceHint: chart.priceHint,
+    // Inizio dello storico del simbolo su Yahoo (secondi Unix, o null).
+    // La PWA lo usa per avvisare se lo storico è più corto del periodo che
+    // serve (es. ci sono operazioni precedenti a questa data).
+    firstTradeDate: chart.firstTradeDate,
     interval: interval,
     range: range,
-    converted: converted,
-    candles: candles,
+    converted: chart.converted,
+    candles: chart.candles,
   };
-  if (converted) {
-    body.originalCurrency = chart.currency;
+  if (chart.converted) {
+    body.originalCurrency = chart.originalCurrency;
     body.fx = fx;
   }
+
+  // --- 4. Tappabuchi (opzionale) --------------------------------------------
+  if (gapSymbol) {
+    // Se il tappabuchi fallisce (simbolo sparito, Yahoo giù...) NON facciamo
+    // fallire tutta la richiesta: restituiamo il grafico principale e
+    // segnaliamo il problema in "gapFillError". Meglio un grafico parziale
+    // che nessun grafico.
+    try {
+      const gap = await fetchConvertedChart(gapSymbol, gapFx, interval, range, intervalInfo.ttl, ctx);
+      if (gap.currency !== chart.currency) {
+        throw new HttpError(400, "gapfill_currency_mismatch",
+          `Il tappabuchi ${gapSymbol} è in ${gap.currency}, il simbolo principale in ${chart.currency}: ` +
+          `serve un cambio con 'gapfx' (es. EUR${gap.currency}=X)`);
+      }
+      const stitched = stitchGapFill(chart, gap, interval);
+      body.candles = stitched.candles;
+      body.primaryFrom = stitched.primaryFrom;
+      body.gapFill = {
+        symbol: gap.symbol,
+        name: gap.name,
+        exchangeName: gap.exchangeName,
+        timezone: gap.timezone,
+        originalCurrency: gap.converted ? gap.originalCurrency : gap.currency,
+        fx: gap.converted ? gapFx : null,
+        count: stitched.gapCount, // quante candele vengono dal tappabuchi
+      };
+    } catch (err) {
+      body.gapFillError = {
+        error: err instanceof HttpError ? err.code : "internal_error",
+        message: String(err && err.message || err),
+      };
+    }
+  }
+
   return jsonResponse(200, body, cors, intervalInfo.ttl, chart.cacheStatus);
+}
+
+/**
+ * Controlla che un parametro di cambio (fx o gapfx) abbia il formato EURxxx=X.
+ * Se il parametro è assente (null) non fa nulla.
+ *
+ * @param {string|null} value  Valore del parametro.
+ * @param {string}      name   Nome del parametro (per il messaggio di errore).
+ * @returns {void}
+ * @throws {HttpError} 400 se il formato non è valido.
+ */
+function validateFx(value, name) {
+  if (value && !FX_REGEX.test(value)) {
+    throw new HttpError(400, "bad_" + name,
+      `Parametro '${name}' non valido: atteso formato EURxxx=X (es. EURUSD=X)`);
+  }
+}
+
+/**
+ * Scarica le candele di un simbolo e, se è indicata una coppia di cambio,
+ * le converte in EUR.
+ *
+ * @param {string}      symbol    Simbolo Yahoo.
+ * @param {string|null} fx        Coppia di cambio (es. "EURUSD=X") oppure null.
+ * @param {string}      interval  "1h" | "1d" | "1wk".
+ * @param {string}      range     Periodo.
+ * @param {number}      ttl       Secondi di cache.
+ * @param {object}      ctx       Contesto del Worker.
+ * @returns {Promise<object>} Lo stesso oggetto di fetchYahooChart, più
+ *          { converted, originalCurrency } e con currency = "EUR" se convertito.
+ */
+async function fetchConvertedChart(symbol, fx, interval, range, ttl, ctx) {
+  const chart = await fetchYahooChart(symbol, interval, range, ttl, ctx);
+  chart.converted = false;
+  if (!fx) {
+    return chart;
+  }
+  const fxCurrency = FX_REGEX.exec(fx)[1]; // es. "USD" da "EURUSD=X"
+  if (chart.currency !== fxCurrency) {
+    throw new HttpError(400, "currency_mismatch",
+      `Il simbolo ${symbol} è quotato in ${chart.currency}, ma la coppia ${fx} converte da ${fxCurrency}`);
+  }
+  const fxChart = await fetchYahooChart(fx, interval, range, ttl, ctx);
+  chart.candles = convertCandles(chart.candles, fxChart.candles);
+  chart.originalCurrency = chart.currency;
+  chart.currency = "EUR";
+  chart.converted = true;
+  return chart;
+}
+
+/**
+ * "Cuce" due serie: le candele del tappabuchi fino al periodo PRECEDENTE la
+ * prima candela principale, poi tutte le candele principali.
+ *
+ * Il confronto si fa per "periodo" (giorno o settimana) e non per orario
+ * esatto, perché le due borse hanno orari diversi. Esempio giornaliero:
+ * la prima candela di 0P0.DE è il 02/11 alle 09:00 di Berlino; la candela
+ * di GLXY del 02/11 (alle 15:30 italiane) NON va presa, quella del 30/10 sì.
+ * Ogni serie usa il calendario del PROPRIO fuso orario: le candele settimanali
+ * di Xetra iniziano il lunedì alle 00:00 di Berlino, che in UTC è ancora
+ * domenica; confrontando in UTC sbaglieremmo settimana.
+ *
+ * @param {object} primary   Serie principale (da fetchConvertedChart): usa candles e timezone.
+ * @param {object} gap       Serie del tappabuchi (stessa valuta della principale).
+ * @param {string} interval  "1h" | "1d" | "1wk".
+ * @returns {{candles: Array<object>, primaryFrom: number|null, gapCount: number}}
+ *          primaryFrom = orario della prima candela principale (dove la PWA
+ *          disegna la linea "da qui: Xetra"); null se non ci sono candele principali.
+ */
+function stitchGapFill(primary, gap, interval) {
+  if (primary.candles.length === 0) {
+    // Nel periodo richiesto il simbolo principale non ha candele: tutto tappabuchi.
+    return { candles: gap.candles, primaryFrom: null, gapCount: gap.candles.length };
+  }
+  const first = primary.candles[0];
+  const firstKey = periodKey(first.time, interval, primary.timezone);
+  const before = gap.candles.filter(c => periodKey(c.time, interval, gap.timezone) < firstKey);
+  // concat() restituisce un nuovo array con gli elementi di entrambi.
+  return { candles: before.concat(primary.candles), primaryFrom: first.time, gapCount: before.length };
+}
+
+/**
+ * Numero progressivo del "periodo" che contiene un orario: il giorno di
+ * calendario per 1h e 1d, la settimana (da lunedì) per 1wk, entrambi nel
+ * fuso orario della borsa.
+ *
+ * Come funziona la settimana: il giorno 0 (01/01/1970) era un giovedì.
+ * Aggiungendo 3 giorni, ogni lunedì diventa un multiplo di 7 e la divisione
+ * intera per 7 cambia valore proprio il lunedì.
+ *
+ * @param {number}      time      Secondi Unix.
+ * @param {string}      interval  "1h" | "1d" | "1wk".
+ * @param {string|null} timeZone  Fuso della borsa (es. "Europe/Berlin"); null = UTC.
+ * @returns {number} Indice del periodo (giorni o settimane dal 1970).
+ */
+function periodKey(time, interval, timeZone) {
+  const day = localDayNumber(time, timeZone);
+  if (interval === "1wk") {
+    return Math.floor((day + 3) / 7);
+  }
+  return day;
+}
+
+/** Formattatori di date già creati, uno per fuso orario (crearli costa). */
+const dayFormatters = new Map();
+
+/**
+ * Giorno di calendario (numero di giorni dal 01/01/1970) in cui cade un
+ * orario, visto nel fuso orario indicato.
+ *
+ * Intl.DateTimeFormat è il formattatore di date standard di JavaScript (come
+ * DateTime.ToString con una CultureInfo in C#, ma con il fuso orario). Il
+ * locale "en-CA" produce il formato "AAAA-MM-GG", facile da rileggere.
+ *
+ * @param {number}      time      Secondi Unix.
+ * @param {string|null} timeZone  Fuso orario IANA; null = UTC.
+ * @returns {number} Numero del giorno.
+ */
+function localDayNumber(time, timeZone) {
+  const tz = timeZone || "UTC";
+  let fmt = dayFormatters.get(tz);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" });
+    dayFormatters.set(tz, fmt);
+  }
+  const ymd = fmt.format(new Date(time * 1000)); // es. "2026-11-02"
+  return Math.floor(Date.parse(ymd + "T00:00:00Z") / 86400000);
 }
 
 /**
@@ -255,12 +417,29 @@ async function handleChart(params, cors, ctx) {
  * @param {number} ttl       Secondi di validità della cache.
  * @param {object} ctx       Contesto del Worker.
  * @returns {Promise<object>} { symbol, name, currency, exchange, exchangeName,
- *          timezone, priceHint, price, previousClose, time, candles, cacheStatus }
+ *          timezone, priceHint, price, previousClose, time, firstTradeDate,
+ *          candles, cacheStatus }
  */
 async function fetchYahooChart(symbol, interval, range, ttl, ctx) {
+  // Periodo: Yahoo ha un comportamento strano con range=max (verificato alla
+  // milestone 2): IGNORA l'intervallo e sceglie lui la granularità (es. chiedi
+  // 1wk e ricevi candele giornaliere o mensili). Per "max" usiamo quindi la
+  // forma esplicita period1 (inizio) / period2 (fine), che rispetta l'intervallo.
+  // period2 è arrotondato al TTL successivo, così l'URL (che è la chiave della
+  // cache) resta uguale per tutta la durata della cache invece di cambiare
+  // a ogni secondo.
+  let rangeQuery;
+  if (range === "max") {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const period2 = Math.ceil(nowSec / ttl) * ttl;
+    rangeQuery = `period1=0&period2=${period2}`;
+  } else {
+    rangeQuery = `range=${range}`;
+  }
+
   // encodeURIComponent protegge i caratteri speciali (es. "=" in "GC=F").
   const yahooUrl = `${YAHOO_BASE}/v8/finance/chart/${encodeURIComponent(symbol)}` +
-    `?interval=${interval}&range=${range}&includePrePost=false`;
+    `?interval=${interval}&${rangeQuery}&includePrePost=false`;
 
   const { data, cacheStatus } = await cachedYahooJson(yahooUrl, ttl, ctx);
   // ↑ "destructuring": estrae le proprietà data e cacheStatus dall'oggetto
@@ -315,6 +494,7 @@ async function fetchYahooChart(symbol, interval, range, ttl, ctx) {
     price: meta.regularMarketPrice ?? null,      // "??" = se null/undefined usa il valore a destra
     previousClose: meta.chartPreviousClose ?? null,
     time: meta.regularMarketTime ?? null,
+    firstTradeDate: meta.firstTradeDate ?? null, // inizio dello storico su Yahoo
     candles: mergeLiveTick(sortAndDedupe(candles), PERIOD_SECONDS[interval]),
     cacheStatus: cacheStatus,
   };
