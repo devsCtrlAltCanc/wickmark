@@ -7,11 +7,31 @@ dell'utente, con la linea del prezzo medio di carico (PMC).
 
 Progetto in sviluppo. Le istruzioni complete di installazione arriveranno in `docs/SETUP.md`.
 
+## Installare l'app
+
+Wickmark è una **PWA**: si installa dal sito https://devsctrlaltcanc.github.io/wickmark/ e poi si
+apre come un'app (finestra propria, icona, avvio veloce, funziona anche senza rete).
+
+- **PC (Chrome o Edge):** icona "Installa" nella barra degli indirizzi, oppure
+  **Impostazioni (⚙) → App → Installa Wickmark**. Si apre in una finestra a sé e si può fissare
+  alla barra delle applicazioni.
+- **Android (Chrome):** menù ⋮ → **Installa app** (oppure Impostazioni → App → Installa Wickmark).
+- **iPhone / iPad (Safari):** tocca **Condividi** → **Aggiungi alla schermata Home**.
+
+Dopo l'installazione:
+- quando viene pubblicata una nuova versione compare **"Nuova versione · Aggiorna"**;
+- su iPhone l'app installata ha dati separati da Safari: collega la sincronizzazione GitHub
+  (Impostazioni → Sincronizzazione) anche lì.
+
 ## Struttura
 
 | Percorso | Contenuto |
 |---|---|
 | `index.html` | l'unica pagina dell'app (scheletro: barra in alto + contenitore delle viste) |
+| `manifest.webmanifest` | "carta d'identità" dell'app installabile: nome, icone, colori |
+| `sw.js` | service worker: copia dell'app sul dispositivo (avvio veloce, offline), avviso di nuova versione |
+| `icons/` | icone dell'app (SVG originali e PNG per Android, iPhone, favicon) |
+| `js/pwa.js` | registrazione del service worker, pulsante "Installa", avviso "Aggiorna" |
 | `css/app.css` | aspetto (tema scuro in stile TradingView) |
 | `js/app.js` | avvio e "router": sceglie la vista in base all'indirizzo (`#/watchlist`, `#/chart`, `#/settings`) |
 | `js/ui-watchlist.js` | watchlist (schermata a sé sul telefono, colonna a destra del grafico sul PC) |

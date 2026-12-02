@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!--
+    Icona di Wickmark (versione con angoli arrotondati: PC, favicon).
+    Una candela rossa e una verde; sullo stoppino della verde il pallino
+    giallo che sul grafico segna le transazioni ("wick" + "mark").
+    Colori uguali a quelli dell'app (css/app.css, js/chart.js).
+  -->
+  <rect width="512" height="512" rx="112" fill="#131722"/>
+  <!-- candela rossa (a sinistra, più bassa) -->
+  <line x1="178" y1="206" x2="178" y2="404" stroke="#ef5350" stroke-width="16" stroke-linecap="round"/>
+  <rect x="140" y="250" width="76" height="112" rx="10" fill="#ef5350"/>
+  <!-- candela verde (a destra, più alta) -->
+  <line x1="322" y1="118" x2="322" y2="398" stroke="#26a69a" stroke-width="16" stroke-linecap="round"/>
+  <rect x="284" y="190" width="76" height="150" rx="10" fill="#26a69a"/>
+  <!-- il "mark": pallino giallo sullo stoppino -->
+  <circle cx="322" cy="140" r="34" fill="#f0b90b" stroke="#131722" stroke-width="12"/>
+</svg>

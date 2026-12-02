@@ -40,6 +40,7 @@ import { openSettings } from "./ui-settings.js";
 import { startSync, syncNow, readSyncState, isSyncConfigured, pendingCount } from "./sync.js";
 import { SYNC_STATUS_CHANGED } from "./sync-queue.js";
 import { showToast } from "./ui-sheet.js";
+import { startPwa } from "./pwa.js";
 
 /**
  * Tabella delle viste: percorso → funzione che la disegna.
@@ -181,3 +182,6 @@ syncBtn.addEventListener("click", async () => {
 window.addEventListener(SYNC_STATUS_CHANGED, updateSyncButton);
 updateSyncButton();
 startSync();
+
+// App installabile: service worker, avviso di nuova versione, installazione.
+startPwa();

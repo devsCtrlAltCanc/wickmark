@@ -73,6 +73,7 @@ code { background: var(--bg-raised); padding: 1px 4px; border-radius: 3px; font-
   display: flex; align-items: center; gap: 8px;
   color: var(--text); text-decoration: none;
 }
+.brand-logo { display: block; border-radius: 7px; }
 .brand-text { display: flex; flex-direction: column; line-height: 1.15; }
 .brand-name { font-weight: 600; font-size: 17px; }
 .brand-tagline { font-size: 11px; color: var(--text-dim); font-style: italic; }
@@ -465,3 +466,16 @@ select, input[type="date"], input[type="time"] {
 .error-title { color: var(--down); margin: 8px 0; }
 .import-errors { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.6; color: var(--text); }
 .import-actions { margin-top: 12px; }
+
+/* ---------------------------------------------------------------- app installabile */
+.app-line { margin: 0; font-size: 14px; color: var(--text-dim); line-height: 1.5; }
+/* Avviso "Nuova versione" (js/pwa.js), in alto sotto la barra: in basso
+   coprirebbe il pulsante "+" e le schede. */
+.update-banner {
+  position: fixed; left: 50%; transform: translateX(-50%); z-index: 70;
+  top: calc(var(--topbar-h) + env(safe-area-inset-top) + 8px); white-space: nowrap;
+  display: flex; align-items: center; gap: 10px;
+  max-width: calc(100% - 24px); padding: 8px 8px 8px 16px; border-radius: 10px;
+  background: #2a2e39; color: var(--text); font-size: 14px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+}

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!--
+    Icona di Wickmark, versione "maskable" (Android, iPhone): sfondo a tutto
+    quadrato, perché è il telefono a ritagliarla (cerchio, goccia, quadrato
+    arrotondato...). Il disegno è rimpicciolito nella "zona sicura" centrale
+    (80% del lato), così nessun ritaglio lo taglia.
+  -->
+  <rect width="512" height="512" fill="#131722"/>
+  <g transform="translate(256 256) scale(0.78) translate(-256 -262)">
+    <line x1="178" y1="206" x2="178" y2="404" stroke="#ef5350" stroke-width="16" stroke-linecap="round"/>
+    <rect x="140" y="250" width="76" height="112" rx="10" fill="#ef5350"/>
+    <line x1="322" y1="118" x2="322" y2="398" stroke="#26a69a" stroke-width="16" stroke-linecap="round"/>
+    <rect x="284" y="190" width="76" height="150" rx="10" fill="#26a69a"/>
+    <circle cx="322" cy="140" r="34" fill="#f0b90b" stroke="#131722" stroke-width="12"/>
+  </g>
+</svg>

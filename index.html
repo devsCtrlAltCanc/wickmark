@@ -19,19 +19,29 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#131722">
   <meta name="color-scheme" content="dark">
+  <meta name="description" content="Your tradeprint on every chart.">
   <title>Wickmark</title>
+
+  <!-- App installabile (PWA): il manifest descrive nome, icone e colori;
+       il service worker (sw.js) lo registra js/pwa.js. -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
+  <!-- iPhone/iPad: icona della schermata Home e aspetto a schermo intero.
+       "black-translucent": la pagina va sotto la barra di stato; la barra in
+       alto dell'app lascia lo spazio giusto con env(safe-area-inset-top). -->
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Wickmark">
   <link rel="stylesheet" href="css/app.css">
   <script type="module" src="js/app.js"></script>
 </head>
 <body>
   <header class="topbar">
     <a class="brand" href="#/" aria-label="Wickmark, schermata iniziale">
-      <!-- Logo provvisorio (candela con segno): quello definitivo arriva alla milestone 6 -->
-      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-        <line x1="12" y1="2" x2="12" y2="22" stroke="#26a69a" stroke-width="2" stroke-linecap="round"/>
-        <rect x="7" y="7" width="10" height="10" rx="1.5" fill="#26a69a"/>
-        <circle cx="18.5" cy="4.5" r="2.5" fill="#f0b90b"/>
-      </svg>
+      <img class="brand-logo" src="icons/icon.svg" width="30" height="30" alt="">
       <!-- Nome e motto uno sotto l'altro: così stanno anche sullo schermo del telefono -->
       <span class="brand-text">
         <span class="brand-name">Wickmark</span>

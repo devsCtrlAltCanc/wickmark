@@ -41,6 +41,7 @@ import {
   readSyncState, isSyncConfigured, pendingCount,
 } from "./sync.js";
 import { SYNC_STATUS_CHANGED } from "./sync-queue.js";
+import { isStandalone, isIOS, canPromptInstall, promptInstall, INSTALL_CHANGED } from "./pwa.js";
 
 /**
  * Apre il pannello delle impostazioni sopra la schermata corrente.
@@ -134,6 +135,14 @@ export function openSettings() {
         <p class="result trades-result" role="status"></p>
       </div>
 
+      <div class="card app-card">
+        <h2>App</h2>
+        <p class="app-line"></p>
+        <div class="row row-top install-row" hidden>
+          <button type="button" class="btn btn-primary btn-block install-btn">Installa Wickmark</button>
+        </div>
+      </div>
+
       <div class="card">
         <h2>Informazioni</h2>
         <!-- La riga "Grafici: TradingView..." è OBBLIGATORIA: la licenza della
@@ -160,6 +169,9 @@ export function openSettings() {
 
   // --- Sincronizzazione con GitHub ---------------------------------------------
   setupGithubCard(root);
+
+  // --- App installabile -------------------------------------------------------
+  setupAppCard(root);
 
   // --- Worker -----------------------------------------------------------------
   const form = root.querySelector(".settings-form");
@@ -393,6 +405,40 @@ function downloadText(fileName, text) {
   link.download = fileName;
   link.click();
   URL.revokeObjectURL(link.href); // libero la memoria
+}
+
+/**
+ * Riquadro "App": dice se l'app è installata e, se il browser lo permette,
+ * mostra il pulsante "Installa Wickmark"; su iPhone spiega come fare.
+ *
+ * @param {HTMLElement} root
+ * @returns {void}
+ */
+function setupAppCard(root) {
+  const line = root.querySelector(".app-line");
+  const row = root.querySelector(".install-row");
+  const refresh = () => {
+    row.hidden = true;
+    if (isStandalone()) {
+      line.textContent = "✓ Stai usando l'app installata.";
+    } else if (canPromptInstall()) {
+      line.textContent = "Puoi installare Wickmark come app: finestra propria, icona, avvio veloce, funziona anche offline.";
+      row.hidden = false;
+    } else if (isIOS()) {
+      line.innerHTML = "Su iPhone/iPad: in Safari tocca <b>Condividi</b> (il quadrato con la freccia) → " +
+        "<b>Aggiungi alla schermata Home</b>.";
+    } else {
+      line.innerHTML = "Per installarla usa il menù del browser: <b>Installa Wickmark</b> (Chrome, Edge) " +
+        "oppure <b>Aggiungi a schermata Home</b> (Android). Se l'hai già installata, aprila dalla sua icona.";
+    }
+  };
+  refresh();
+  window.addEventListener(INSTALL_CHANGED, refresh);
+  root.querySelector(".install-btn").addEventListener("click", async () => {
+    const ok = await promptInstall();
+    if (ok) showToast("Wickmark installata");
+    refresh();
+  });
 }
 
 /**
