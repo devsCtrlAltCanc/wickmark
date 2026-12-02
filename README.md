@@ -2,7 +2,7 @@
 
 > *Your tradeprint on every chart.*
 
-Web app (PWA) che mostra grafici a candele e le operazioni di acquisto/vendita
+Web app (PWA) che mostra grafici a candele e le transazioni di acquisto/vendita
 dell'utente, con la linea del prezzo medio di carico (PMC).
 
 Progetto in sviluppo. Le istruzioni complete di installazione arriveranno in `docs/SETUP.md`.
@@ -20,14 +20,14 @@ Progetto in sviluppo. Le istruzioni complete di installazione arriveranno in `do
 | `js/ui-symbol-sheet.js` | scheda dello strumento: storico integrativo, posizione, rimozione |
 | `js/ui-sheet.js` | pannello dal basso ("bottom sheet") e avvisi brevi |
 | `js/ui-settings.js` | vista Impostazioni (Worker, export/import della watchlist) |
-| `js/store.js` | watchlist (formato `symbols.json`, §6.1) e operazioni (`trades.json`, §6.2) salvate nel browser |
+| `js/store.js` | watchlist (formato `symbols.json`, §6.1) e transazioni (`trades.json`, §6.2) salvate nel browser |
 | `js/pmc.js` | calcolo del PMC (costo medio ponderato), modulo puro e testato |
-| `js/ui-trade-form.js` | form delle operazioni (nuova, modifica, elimina) ed elenco per strumento |
-| `js/excel.js` | esportazione e importazione delle operazioni in Excel (libreria ExcelJS, caricata solo quando serve) |
+| `js/ui-trade-form.js` | form delle transazioni (nuova, modifica, elimina) ed elenco per strumento |
+| `js/excel.js` | esportazione e importazione delle transazioni in Excel (libreria ExcelJS, caricata solo quando serve) |
 | `js/excel-format.js` | regole del formato Excel di Wickmark (colonne per nome, date, doppioni), modulo puro e testato |
 | `js/chart.js` | disegno del grafico con Lightweight Charts |
 | `js/api-market.js` | chiamate al Worker (dati di mercato) |
-| `js/candles.js` | calcoli sulle candele (aggregazione 4H, aggancio delle operazioni), modulo puro e testato |
+| `js/candles.js` | calcoli sulle candele (aggregazione 4H, aggancio delle transazioni), modulo puro e testato |
 | `js/config.js` | impostazioni salvate nel browser (`localStorage`) |
 | `js/format.js` | numeri e date in formato italiano |
 | `tests.html` | test automatici eseguiti nel browser |

@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- *  ui-trade-form.js — inserimento, modifica ed elenco delle operazioni
+ *  ui-trade-form.js — inserimento, modifica ed elenco delle transazioni
  * ============================================================================
  *
  *  A COSA SERVE
@@ -11,14 +11,14 @@
  *    data e ora, quantità, prezzo, commissioni, nota. Mentre si scrive mostra l'ANTEPRIMA
  *    ("nuovo PMC: …") e blocca le vendite oltre la quantità posseduta.
  *  - openTradeList(): pannello con il riepilogo della posizione e l'elenco
- *    delle operazioni di uno strumento (tutte, o solo quelle di una candela);
- *    toccando un'operazione si apre il form per modificarla o eliminarla.
+ *    delle transazioni di uno strumento (tutte, o solo quelle di una candela);
+ *    toccando una transazione si apre il form per modificarla o eliminarla.
  *
  *  COME SI COLLEGA AL RESTO
  *  ------------------------
  *  - salva con store.js (saveTrade / deleteTrade), che ricontrolla tutto con pmc.js;
  *  - aperto dal pulsante "+" del grafico (ui-chart.js), dal riepilogo delle
- *    operazioni e dal tocco su una candela con operazioni.
+ *    transazioni e dal tocco su una candela con transazioni.
  * ============================================================================
  */
 
@@ -34,17 +34,17 @@ import {
 } from "./format.js";
 
 /**
- * Apre il form di un'operazione.
+ * Apre il form di una transazione.
  *
  * Lo strumento è fisso: quello indicato da symbolId (o pendingSymbol), oppure
- * quello dell'operazione da modificare.
+ * quello della transazione da modificare.
  *
  * @param {object} options
  * @param {string} [options.symbolId]      Strumento (id della watchlist).
  * @param {object} [options.pendingSymbol] Simbolo aperto sul grafico ma NON ancora in
  *        watchlist: { symbol, name, exchangeName, currency }. Al salvataggio
  *        viene aggiunto alla watchlist.
- * @param {object} [options.trade]         Operazione da modificare (se assente: nuova).
+ * @param {object} [options.trade]         Transazione da modificare (se assente: nuova).
  * @param {number} [options.defaultPrice]  Prezzo proposto (es. ultima chiusura del grafico).
  * @returns {void}
  */
@@ -79,7 +79,7 @@ export function openTradeForm(options) {
       ${pending ? `<small>· verrà aggiunto alla watchlist</small>` : ""}
     </p>
 
-    <div class="side-toggle-group" role="group" aria-label="Tipo di operazione">
+    <div class="side-toggle-group" role="group" aria-label="Tipo di transazione">
       <button type="button" class="side-btn side-buy" data-side="buy">Compra</button>
       <button type="button" class="side-btn side-sell" data-side="sell">Vendi</button>
     </div>
@@ -140,7 +140,7 @@ export function openTradeForm(options) {
     f.note.value = editing.note || "";
   }
 
-  const sheet = openSheet({ title: editing ? "Modifica operazione" : "Nuova operazione", body: body });
+  const sheet = openSheet({ title: editing ? "Modifica transazione" : "Nuova transazione", body: body });
 
   // Il prezzo proposto viene sostituito automaticamente solo finché l'utente
   // non lo ha toccato.
@@ -181,7 +181,7 @@ export function openTradeForm(options) {
       }
       saveTrade(trade);
       sheet.close();
-      showToast(editing ? "Operazione modificata" : (side === "buy" ? "Acquisto registrato" : "Vendita registrata"));
+      showToast(editing ? "Transazione modificata" : (side === "buy" ? "Acquisto registrato" : "Vendita registrata"));
     } catch (err) {
       showPreviewError(err instanceof PmcError ? err.message : "Errore: " + err.message);
       saveBtn.disabled = false;
@@ -191,11 +191,11 @@ export function openTradeForm(options) {
   const deleteBtn = body.querySelector(".btn-delete");
   if (deleteBtn) {
     deleteBtn.addEventListener("click", () => {
-      if (!confirm("Eliminare questa operazione?")) return;
+      if (!confirm("Eliminare questa transazione?")) return;
       try {
         deleteTrade(editing.id);
         sheet.close();
-        showToast("Operazione eliminata");
+        showToast("Transazione eliminata");
       } catch (err) {
         showPreviewError(err instanceof PmcError
           ? "Non si può eliminare: " + err.message
@@ -222,7 +222,7 @@ export function openTradeForm(options) {
   }
 
   /**
-   * Posizione attuale dello strumento scelto (senza l'operazione in modifica).
+   * Posizione attuale dello strumento scelto (senza la transazione in modifica).
    * @returns {object}
    */
   function currentPosition() {
@@ -238,7 +238,7 @@ export function openTradeForm(options) {
 
   /**
    * Propone prezzo (ultimo prezzo) e commissioni (quelle dell'ultima
-   * operazione su questo strumento: spesso il broker ha una commissione fissa).
+   * transazione su questo strumento: spesso il broker ha una commissione fissa).
    * @returns {Promise<void>}
    */
   async function suggestDefaults() {
@@ -267,7 +267,7 @@ export function openTradeForm(options) {
   }
 
   /**
-   * Legge i campi e costruisce l'operazione nel formato di trades.json.
+   * Legge i campi e costruisce la transazione nel formato di trades.json.
    * @returns {{trade?: object, error?: string}}
    */
   function buildTrade() {
@@ -366,11 +366,11 @@ export function openTradeForm(options) {
 }
 
 /**
- * Apre il riepilogo della posizione e l'elenco delle operazioni di uno strumento.
+ * Apre il riepilogo della posizione e l'elenco delle transazioni di uno strumento.
  *
  * @param {string} symbolId
  * @param {object} [options]
- * @param {Array<string>} [options.tradeIds]  Mostra solo queste operazioni
+ * @param {Array<string>} [options.tradeIds]  Mostra solo queste transazioni
  *        (es. quelle di una candela toccata sul grafico).
  * @param {string} [options.title]            Titolo del pannello.
  * @param {number} [options.lastPrice]        Ultimo prezzo, per il P/L non realizzato.
@@ -384,7 +384,7 @@ export function openTradeList(symbolId, options) {
 
   const body = document.createElement("div");
   body.className = "trade-list";
-  const sheet = openSheet({ title: opts.title || `Operazioni ${entry.id}`, body: body, tall: true });
+  const sheet = openSheet({ title: opts.title || `Transazioni ${entry.id}`, body: body, tall: true });
 
   /** Disegna il contenuto (anche dopo ogni modifica). @returns {void} */
   function render() {
@@ -413,12 +413,11 @@ export function openTradeList(symbolId, options) {
         </dl>`;
     }
 
-    body.innerHTML = summary + `
-      <div class="row"><button type="button" class="btn btn-primary new-trade">+ Nuova operazione</button></div>
-      <ul class="trades"></ul>`;
+    // Niente pulsante "nuova transazione" qui: si registra con il "+" del grafico.
+    body.innerHTML = summary + `<ul class="trades"></ul>`;
     const list = body.querySelector(".trades");
     if (trades.length === 0) {
-      list.innerHTML = `<li class="hint">Nessuna operazione registrata.</li>`;
+      list.innerHTML = `<li class="hint">Nessuna transazione registrata.</li>`;
     }
     for (const t of trades) {
       const li = document.createElement("li");
@@ -436,10 +435,6 @@ export function openTradeList(symbolId, options) {
       });
       list.appendChild(li);
     }
-    body.querySelector(".new-trade").addEventListener("click", () => {
-      sheet.close();
-      openTradeForm({ symbolId: symbolId, defaultPrice: opts.lastPrice });
-    });
   }
 
   render();

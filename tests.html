@@ -9,7 +9,7 @@
 
   COSA VIENE PROVATO
   - js/candles.js: aggregazione delle candele da 1 ora in candele da 4 ore.
-  - js/candles.js: aggancio di un orario (es. un'operazione) alla candela giusta.
+  - js/candles.js: aggancio di un orario (es. una transazione) alla candela giusta.
   - js/pmc.js: calcolo del prezzo medio di carico (§6.3 del brief).
   - js/format.js: lettura dei numeri scritti dall'utente ("212,40").
   - js/excel-format.js: regole del file Excel (colonne, date, doppioni).
@@ -219,7 +219,7 @@
       assertEqual(JSON.stringify(data), copy, "dati originali");
     });
 
-    section("candles.js — locateInCandles (aggancio delle operazioni)");
+    section("candles.js — locateInCandles (aggancio delle transazioni)");
 
     const berlin = () => "Europe/Berlin";
     // Tre candele giornaliere Xetra: lun 2, mar 3, mer 4 novembre 2026 (09:00 Berlino = 08:00 UTC)
@@ -230,11 +230,11 @@
       assertEqual(locateInCandles(daily, [utc(2026, 11, 3, 7, 30)], "1d", berlin, "Europe/Berlin"), [1], "indice");
     });
 
-    test("1D: operazione di sabato va sull'ultima candela precedente (venerdì/ultimo giorno)", () => {
+    test("1D: transazione di sabato va sull'ultima candela precedente (venerdì/ultimo giorno)", () => {
       assertEqual(locateInCandles(daily, [utc(2026, 11, 7, 10)], "1d", berlin, "Europe/Berlin"), [2], "indice");
     });
 
-    test("1D: operazione prima dell'inizio dello storico → -1", () => {
+    test("1D: transazione prima dell'inizio dello storico → -1", () => {
       assertEqual(locateInCandles(daily, [utc(2026, 10, 30, 10)], "1d", berlin, "Europe/Berlin"), [-1], "indice");
     });
 
@@ -254,7 +254,7 @@
     // ------------------------------------------------------------------
     section("pmc.js — calcolo del PMC");
 
-    /** Crea un'operazione di prova. */
+    /** Crea una transazione di prova. */
     function trade(id, side, date, qty, price, fees) {
       return { id: id, symbol: "TEST", side: side, datetime: date + "T12:00:00+01:00", qty: qty, price: price, fees: fees || 0 };
     }
@@ -354,7 +354,7 @@
       assertEqual(list.length, 1, "l'elenco originale non cambia");
     });
 
-    test("previewTrade: modifica di un'operazione esistente (stesso id)", () => {
+    test("previewTrade: modifica di una transazione esistente (stesso id)", () => {
       const list = [trade("a", "buy", "2026-01-10", 10, 100), trade("b", "buy", "2026-02-10", 10, 200)];
       const p = previewTrade(list, trade("b", "buy", "2026-02-10", 10, 300));
       assertClose(p.after.pmc, 200, "PMC dopo la modifica");
@@ -385,7 +385,7 @@
     // ------------------------------------------------------------------
     //  Test di excel-format.js
     // ------------------------------------------------------------------
-    section("excel-format.js — file Excel delle operazioni");
+    section("excel-format.js — file Excel delle transazioni");
 
     const wl = [
       { id: "1QZ", yahoo: "1QZ.DE", isin: "US19260Q1076", currency: "EUR" },
@@ -396,21 +396,21 @@
     const newId = () => "new-" + (++counter);
 
     test("Colonne riconosciute per nome, in qualsiasi ordine e con accenti/a capo", () => {
-      const r = mapHeaders(["Nota", "Prezzo\n(€)", "QUANTITA", "Operazione", "Data", "Strumento"]);
+      const r = mapHeaders(["Nota", "Prezzo\n(€)", "QUANTITA", "Transazione", "Data", "Strumento"]);
       assertEqual(r.missing, [], "colonne mancanti");
       assertEqual([r.map.note, r.map.price, r.map.qty, r.map.side, r.map.date, r.map.symbol], [0, 1, 2, 3, 4, 5], "posizioni");
     });
 
-    test("Foglio personale: 'Operazione' vince su 'Tipo', l'ISIN vince sul ticker", () => {
+    test("Foglio personale: 'Operazione' (vecchio nome) vince su 'Tipo', l'ISIN vince sul ticker", () => {
       const r = mapHeaders(["#", "Data", "Ticker", "ISIN", "Tipo\n(Stock/ETF)", "Operazione\n(Acq./Vend.)", "Quantità", "Prezzo\nper Share"]);
       assertEqual([r.map.side, r.map.symbol, r.map.price], [5, 3, 7], "posizioni");
     });
 
     test("Colonne obbligatorie mancanti → elenco", () => {
-      assertEqual(mapHeaders(["Data", "Prezzo"]).missing, ["Strumento", "Operazione", "Quantità"], "mancanti");
+      assertEqual(mapHeaders(["Data", "Prezzo"]).missing, ["Strumento", "Acquisto/Vendita", "Quantità"], "mancanti");
     });
 
-    test("Operazione: Acquisto/Vendita in varie forme", () => {
+    test("Acquisto/Vendita in varie forme", () => {
       assertEqual(["Acquisto", "acq.", "A", "Buy", "Vendita", "Vend.", "s", "boh"].map(parseSide),
         ["buy", "buy", "buy", "buy", "sell", "sell", "sell", null], "lati");
     });
@@ -428,9 +428,9 @@
         [{ h: 12, min: 0 }, { h: 15, min: 32 }, { h: 18, min: 0 }, null], "ore");
     });
 
-    test("Righe → operazioni: ID generato, strumento per id/Yahoo/ISIN, righe vuote saltate", () => {
+    test("Righe → transazioni: ID generato, strumento per id/Yahoo/ISIN, righe vuote saltate", () => {
       const rows = [
-        ["ID", "Strumento", "Data", "Ora", "Operazione", "Quantità", "Prezzo", "Commissioni", "Nota"],
+        ["ID", "Strumento", "Data", "Ora", "Transazione", "Quantità", "Prezzo", "Commissioni", "Nota"],
         ["", "1QZ", "10/09/2026", "", "Acquisto", 2, "147,64", "", "Scalable"],
         ["x1", "0P0.DE", new Date(Date.UTC(2026, 8, 11)), "09:30", "Acquisto", 12, 21.605, 0.99, ""],
         ["", "US36317J2096", "12/09/2026", "", "Vendita", 5, 22, 0, ""],
@@ -438,7 +438,7 @@
       ];
       const r = rowsToTrades(rows, wl, newId);
       assertEqual(r.errors, [], "errori");
-      assertEqual(r.trades.length, 3, "operazioni");
+      assertEqual(r.trades.length, 3, "transazioni");
       assertEqual(r.skipped, 1, "righe vuote");
       assertEqual(r.trades.map(t => t.symbol), ["1QZ", "0P0", "0P0"], "strumenti");
       assertEqual([r.trades[0].price, r.trades[1].fees, r.trades[2].side], [147.64, 0.99, "sell"], "valori");
@@ -446,16 +446,16 @@
       assertEqual(r.trades[0].datetime.slice(0, 16), "2026-09-10T12:00", "ora predefinita 12:00");
     });
 
-    test("Righe non valide → errori con il numero di riga, nessuna operazione", () => {
+    test("Righe non valide → errori con il numero di riga, nessuna transazione", () => {
       const rows = [
-        ["Strumento", "Data", "Operazione", "Quantità", "Prezzo"],
+        ["Strumento", "Data", "Transazione", "Quantità", "Prezzo"],
         ["XXX", "10/09/2026", "Acquisto", 1, 1],
         ["1QZ", "99/99/2026", "Boh", 0, 5],
       ];
       const r = rowsToTrades(rows, wl, newId);
       assertEqual(r.errors.length, 2, "numero di errori");
       assertEqual(r.errors[0].startsWith("Riga 2: strumento"), true, r.errors[0]);
-      assertEqual(r.errors[1].startsWith("Riga 3: data non valida; operazione"), true, r.errors[1]);
+      assertEqual(r.errors[1].startsWith("Riga 3: data non valida; Acquisto/Vendita"), true, r.errors[1]);
     });
 
     test("Confronto: nuove, modificate, invariate, mancanti e probabili doppioni", () => {

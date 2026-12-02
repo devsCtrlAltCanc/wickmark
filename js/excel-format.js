@@ -5,13 +5,13 @@
  *
  *  A COSA SERVE
  *  ------------
- *  Wickmark ha un SUO formato Excel per le operazioni: si esporta, si
+ *  Wickmark ha un SUO formato Excel per le transazioni: si esporta, si
  *  modifica (o ci si incollano dati presi da altri file) e si reimporta.
  *  Questo modulo contiene le REGOLE di quel formato, senza leggere né
  *  scrivere file (lo fa excel.js):
  *    - quali colonne esistono e con quali nomi vengono riconosciute;
  *    - come si leggono date, ore, numeri e "Acquisto/Vendita";
- *    - il confronto fra il file e le operazioni già presenti (anteprima:
+ *    - il confronto fra il file e le transazioni già presenti (anteprima:
  *      nuove, modificate, invariate, assenti dal file).
  *
  *  È un modulo PURO (niente pagina, niente rete): è provato da tests.html.
@@ -28,20 +28,21 @@
 import { parseDecimal, toLocalIso } from "./format.js";
 
 /**
- * Colonne del foglio "Operazioni", nell'ordine in cui vengono esportate.
+ * Colonne del foglio "Transazioni", nell'ordine in cui vengono esportate.
  *  - key: nome interno;
  *  - title: intestazione scritta nel file esportato;
  *  - aliases: altri nomi accettati in importazione;
  *  - required: obbligatoria in importazione.
  */
 export const COLUMNS = [
-  { key: "id", title: "ID", aliases: ["id operazione"], required: false },
+  { key: "id", title: "ID", aliases: ["id transazione"], required: false },
   // L'ISIN viene prima del ticker: è univoco (es. GLXY potrebbe indicare sia
   // la quotazione USA sia 0P0 su Xetra, l'ISIN porta sempre allo strumento giusto).
   { key: "symbol", title: "Strumento", aliases: ["isin", "ticker", "simbolo", "symbol"], required: true },
-  { key: "date", title: "Data", aliases: ["data operazione", "date"], required: true },
+  { key: "date", title: "Data", aliases: ["data transazione", "date"], required: true },
   { key: "time", title: "Ora", aliases: ["orario", "time"], required: false },
-  { key: "side", title: "Operazione", aliases: ["acq/vend", "acquisto/vendita", "side"], required: true },
+  // "Operazione" è il nome usato nei file esportati prima del 02/12/2026.
+  { key: "side", title: "Acquisto/Vendita", aliases: ["transazione", "operazione", "acq/vend", "side"], required: true },
   { key: "qty", title: "Quantità", aliases: ["quantita", "qta", "qty", "n. titoli", "n titoli", "numero"], required: true },
   { key: "price", title: "Prezzo", aliases: ["prezzo unitario", "prezzo per share", "price"], required: true },
   { key: "fees", title: "Commissioni", aliases: ["commissione", "fees", "spese"], required: false },
@@ -95,7 +96,7 @@ export function mapHeaders(headerRow) {
 }
 
 /**
- * Legge il tipo di operazione.
+ * Legge il tipo di transazione.
  * Accetta: Acquisto/Vendita, Acq./Vend., A/V, Buy/Sell, B/S (maiuscole o minuscole).
  *
  * @param {*} value
@@ -205,7 +206,7 @@ export function findSymbol(value, symbols) {
 }
 
 /**
- * Converte le righe lette dal foglio in operazioni nel formato di trades.json.
+ * Converte le righe lette dal foglio in transazioni nel formato di trades.json.
  *
  * @param {Array<Array<*>>} rows     Righe del foglio; la PRIMA è l'intestazione.
  * @param {Array<object>}   symbols  Watchlist.
@@ -250,7 +251,7 @@ export function rowsToTrades(rows, symbols, newId) {
     const time = parseTimeCell(cell(row, "time"));
     if (!time) problems.push("ora non valida");
     const side = parseSide(cell(row, "side"));
-    if (!side) problems.push(`operazione "${cell(row, "side") ?? ""}" non riconosciuta (Acquisto/Vendita)`);
+    if (!side) problems.push(`Acquisto/Vendita "${cell(row, "side") ?? ""}" non riconosciuto`);
     const qty = parseNumberCell(cell(row, "qty"));
     if (!(qty > 0)) problems.push("quantità non valida");
     const price = parseNumberCell(cell(row, "price"));
@@ -290,15 +291,15 @@ export function rowsToTrades(rows, symbols, newId) {
 }
 
 /**
- * Confronta le operazioni del file con quelle già presenti in Wickmark.
+ * Confronta le transazioni del file con quelle già presenti in Wickmark.
  *
  * PROBABILI DOPPIONI: una riga del file SENZA ID (quindi apparentemente
  * nuova) che ha lo stesso strumento, tipo, giorno, quantità e prezzo di
- * un'operazione già presente è quasi certamente la stessa operazione
+ * una transazione già presente è quasi certamente la stessa transazione
  * incollata da un altro file. Finisce in "duplicates" e non viene importata.
  *
- * @param {Array<object>} fileTrades     Operazioni lette dal file.
- * @param {Array<object>} currentTrades  Operazioni attuali.
+ * @param {Array<object>} fileTrades     Transazioni lette dal file.
+ * @param {Array<object>} currentTrades  Transazioni attuali.
  * @param {Set<string>}   [generatedIds] Id generati per le righe senza ID.
  * @returns {{added: Array<object>, changed: Array<object>, unchanged: Array<object>,
  *            missing: Array<object>, duplicates: Array<object>}}
@@ -311,7 +312,7 @@ export function diffTrades(fileTrades, currentTrades, generatedIds) {
   const changed = [];
   const unchanged = [];
   const duplicates = [];
-  const matchedByDuplicate = new Set(); // operazioni esistenti "ritrovate" come doppioni
+  const matchedByDuplicate = new Set(); // transazioni esistenti "ritrovate" come doppioni
   for (const t of fileTrades) {
     const old = current.get(t.id);
     if (old) {
@@ -335,7 +336,7 @@ export function diffTrades(fileTrades, currentTrades, generatedIds) {
 }
 
 /**
- * Dice se due operazioni sono "la stessa operazione" anche con id diversi:
+ * Dice se due transazioni sono "la stessa transazione" anche con id diversi:
  * stesso strumento, tipo, giorno, quantità e prezzo (l'ora può mancare).
  *
  * @param {object} a
@@ -353,7 +354,7 @@ export function sameOperation(a, b) {
 }
 
 /**
- * Dice se due operazioni sono uguali (stesso istante, stessi valori).
+ * Dice se due transazioni sono uguali (stesso istante, stessi valori).
  * I numeri si confrontano con una piccola tolleranza (i decimali passati per
  * Excel possono cambiare all'ultima cifra).
  *

@@ -5,10 +5,10 @@
  *
  *  A COSA SERVE
  *  ------------
- *  Dato l'elenco delle operazioni di UNO strumento, calcola:
+ *  Dato l'elenco delle transazioni di UNO strumento, calcola:
  *    - quantità posseduta e PMC attuali;
  *    - utile realizzato con le vendite;
- *    - la "storia" del PMC dopo ogni operazione (per la linea a gradini
+ *    - la "storia" del PMC dopo ogni transazione (per la linea a gradini
  *      sul grafico);
  *  e controlla che non si venda più di quanto si possiede.
  *
@@ -17,7 +17,7 @@
  *
  *  IL METODO (costo medio ponderato, §6.3 del brief)
  *  ------------------------------------------------
- *  Le operazioni si processano in ordine di data:
+ *  Le transazioni si processano in ordine di data:
  *    ACQUISTO  costoTot += qty × prezzo + commissioni
  *              qtyTot   += qty
  *              PMC       = costoTot / qtyTot
@@ -50,12 +50,12 @@ const EPSILON = 1e-9;
 
 /**
  * Errore di validazione: vendita di una quantità maggiore di quella posseduta.
- * Contiene l'operazione che crea il problema, per mostrarla all'utente.
+ * Contiene la transazione che crea il problema, per mostrarla all'utente.
  */
 export class PmcError extends Error {
   /**
    * @param {string} message  Messaggio in italiano.
-   * @param {object} trade    L'operazione che non è valida.
+   * @param {object} trade    La transazione che non è valida.
    */
   constructor(message, trade) {
     super(message);
@@ -64,11 +64,11 @@ export class PmcError extends Error {
 }
 
 /**
- * Ordina le operazioni per data (dalla più vecchia). A parità di orario
+ * Ordina le transazioni per data (dalla più vecchia). A parità di orario
  * vengono prima gli acquisti: comprare e vendere nello stesso minuto non deve
  * risultare in una "vendita senza titoli".
  *
- * @param {Array<object>} trades  Operazioni (non viene modificato).
+ * @param {Array<object>} trades  Transazioni (non viene modificato).
  * @returns {Array<object>} Nuovo array ordinato.
  */
 export function sortTrades(trades) {
@@ -83,9 +83,9 @@ export function sortTrades(trades) {
 }
 
 /**
- * Orario di un'operazione in secondi Unix (stessa unità delle candele).
+ * Orario di una transazione in secondi Unix (stessa unità delle candele).
  *
- * @param {object} trade  Operazione con "datetime" ISO 8601 (es. "2026-11-20T15:32:00+01:00").
+ * @param {object} trade  Transazione con "datetime" ISO 8601 (es. "2026-11-20T15:32:00+01:00").
  * @returns {number}
  */
 export function tradeTime(trade) {
@@ -95,9 +95,9 @@ export function tradeTime(trade) {
 }
 
 /**
- * Calcola la posizione di uno strumento a partire dalle sue operazioni.
+ * Calcola la posizione di uno strumento a partire dalle sue transazioni.
  *
- * @param {Array<object>} trades       Operazioni di UN solo strumento (qualsiasi ordine).
+ * @param {Array<object>} trades       Transazioni di UN solo strumento (qualsiasi ordine).
  * @param {object}        [options]
  * @param {boolean}       [options.includeFees=true]  true = commissioni dentro il PMC.
  * @returns {{
@@ -105,7 +105,7 @@ export function tradeTime(trade) {
  *   pmc: number,            PMC attuale (0 se la posizione è chiusa)
  *   cost: number,           costo totale della posizione aperta
  *   realized: number,       utile realizzato totale (tutti i cicli)
- *   steps: Array<object>    dopo ogni operazione: { trade, time, qty, pmc, realized }
+ *   steps: Array<object>    dopo ogni transazione: { trade, time, qty, pmc, realized }
  * }}
  * @throws {PmcError} Se una vendita supera la quantità posseduta in quel momento.
  */
@@ -146,7 +146,7 @@ export function computePosition(trades, options) {
         cost = pmc * qty;
       }
     } else {
-      throw new PmcError(`Tipo di operazione sconosciuto: ${t.side}`, t);
+      throw new PmcError(`Tipo di transazione sconosciuto: ${t.side}`, t);
     }
 
     steps.push({ trade: t, time: tradeTime(t), qty: qty, pmc: pmc, realized: realized });
@@ -157,13 +157,13 @@ export function computePosition(trades, options) {
 
 /**
  * Anteprima: come cambierebbe la posizione aggiungendo (o modificando)
- * un'operazione. Usata dal form per mostrare "nuovo PMC" prima di salvare.
+ * una transazione. Usata dal form per mostrare "nuovo PMC" prima di salvare.
  *
- * @param {Array<object>} trades    Operazioni attuali dello strumento.
- * @param {object}        trade     Operazione nuova o modificata (stesso id = modifica).
+ * @param {Array<object>} trades    Transazioni attuali dello strumento.
+ * @param {object}        trade     Transazione nuova o modificata (stesso id = modifica).
  * @param {object}        [options] Come computePosition.
  * @returns {{before: object, after: object}} Posizione prima e dopo.
- * @throws {PmcError} Se con la nuova operazione si venderebbe troppo.
+ * @throws {PmcError} Se con la nuova transazione si venderebbe troppo.
  */
 export function previewTrade(trades, trade, options) {
   const before = computePosition(trades, options);

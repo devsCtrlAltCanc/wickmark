@@ -10,9 +10,9 @@
  *    - candele SBIADITE per la parte "storico integrativo" (§4.2 B);
  *    - prezzi in formato italiano (virgola decimale);
  *    - orari mostrati nell'ora del dispositivo (vedi toDisplayTime).
- *  Disegna anche ciò che riguarda le operazioni (calcolato da ui-chart.js):
+ *  Disegna anche ciò che riguarda le transazioni (calcolato da ui-chart.js):
  *    - i MARKER: freccia verde sotto la candela per gli acquisti, rossa sopra
- *      per le vendite, più un pallino al prezzo esatto di ogni operazione
+ *      per le vendite, più un pallino GIALLO al prezzo esatto di ogni transazione
  *      (dentro la candela). Il dettaglio si vede toccando la candela;
  *    - la LINEA DEL PMC: orizzontale tratteggiata con l'etichetta "PMC";
  *    - il PMC STORICO (facoltativo): linea a gradini con il PMC nel tempo,
@@ -62,8 +62,9 @@ const COLORS = {
   upFaded: "rgba(38, 166, 154, 0.35)",    // verde sbiadito (storico integrativo)
   downFaded: "rgba(239, 83, 80, 0.35)",   // rosso sbiadito (storico integrativo)
   watermark: "rgba(209, 212, 220, 0.06)",
-  buy: "#26a69a",                         // marker di acquisto
-  sell: "#ef5350",                        // marker di vendita
+  buy: "#26a69a",                         // freccia di acquisto (sotto la candela, verso l'alto)
+  sell: "#ef5350",                        // freccia di vendita (sopra la candela, verso il basso)
+  dot: "#f0b90b",                         // pallino al prezzo della transazione (giallo)
   pmc: "#2962ff",                         // linea del PMC (blu TradingView)
   pmcHistory: "rgba(130, 170, 255, 0.55)",     // PMC storico: linea azzurra tenue
   pmcHistoryTop: "rgba(41, 98, 255, 0.16)",     //   sfumatura: più intensa vicino alla linea...
@@ -97,7 +98,7 @@ export class WickChart {
     this.originalByDisplayTime = new Map(); // orario mostrato → candela originale
     this.displayTimes = [];                 // per ogni candela (stesso indice): orario mostrato
     this.indexByDisplayTime = new Map();    // orario mostrato → indice della candela
-    this.overlay = null;                    // operazioni da disegnare (vedi setOverlay)
+    this.overlay = null;                    // transazioni da disegnare (vedi setOverlay)
     this.pmcLine = null;                    // linea orizzontale del PMC (se presente)
 
     // --- Creazione del grafico --------------------------------------------
@@ -142,7 +143,7 @@ export class WickChart {
       wickDownColor: COLORS.down,
     });
 
-    // --- Marker delle operazioni ------------------------------------------
+    // --- Marker delle transazioni ------------------------------------------
     // createSeriesMarkers aggiunge alla serie un "plugin" che disegna i marker;
     // poi basta chiamare setMarkers([...]) con l'elenco aggiornato.
     this.markers = createSeriesMarkers(this.series, []);
@@ -178,7 +179,7 @@ export class WickChart {
       this.handlers.onHover(original || null);
     });
 
-    // Tocco/clic su una candela (per aprire le operazioni di quella candela).
+    // Tocco/clic su una candela (per aprire le transazioni di quella candela).
     this.chart.subscribeClick(param => {
       if (!this.handlers.onCandleClick || param.time == null) return;
       const index = this.indexByDisplayTime.get(param.time);
@@ -209,7 +210,7 @@ export class WickChart {
     this.originalByDisplayTime.clear();
     this.indexByDisplayTime.clear();
     this.displayTimes = [];
-    this.overlay = null; // le operazioni vanno ricalcolate per le nuove candele
+    this.overlay = null; // le transazioni vanno ricalcolate per le nuove candele
     const chartCandles = [];
     let lastTime = -Infinity;
     for (const c of data.candles) {
@@ -248,7 +249,7 @@ export class WickChart {
   }
 
   /**
-   * Imposta le operazioni da disegnare sopra le candele attuali.
+   * Imposta le transazioni da disegnare sopra le candele attuali.
    * I calcoli (quale candela, quale PMC) li fa ui-chart.js: qui si disegna.
    *
    * @param {object|null} overlay  null = niente da disegnare; altrimenti:
@@ -283,8 +284,10 @@ export class WickChart {
         const isBuy = m.side === "buy";
         const color = isBuy ? COLORS.buy : COLORS.sell;
         if (m.price != null) {
-          // Pallino piccolo esattamente al prezzo dell'operazione.
-          markers.push({ time: time, position: "atPriceMiddle", price: m.price, shape: "circle", color: color, size: 0.5 });
+          // Pallino piccolo esattamente al prezzo della transazione. Sempre
+          // GIALLO, per staccarsi dalle candele verdi e rosse (il lato lo
+          // dice già la freccia).
+          markers.push({ time: time, position: "atPriceMiddle", price: m.price, shape: "circle", color: COLORS.dot, size: 0.5 });
         } else {
           markers.push({
             time: time,

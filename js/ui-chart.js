@@ -13,9 +13,9 @@
  *    - sotto, le righe con nome, borse e periodi (storico integrativo compreso) e i
  *      valori della candela sotto il dito (apertura, massimo, minimo, chiusura);
  *    - sul PC, a destra, la watchlist (nascondibile con il pulsante in alto a destra);
- *    - le OPERAZIONI dello strumento: marker sulle candele, linea del PMC,
+ *    - le TRANSAZIONI dello strumento: marker sulle candele, linea del PMC,
  *      PMC storico (facoltativo), riga con posizione e P/L, pulsante "+"
- *      per registrare un'operazione. Toccando una candela con operazioni si
+ *      per registrare una transazione. Toccando una candela con transazioni si
  *      apre il loro elenco.
  *
  *  COME SI COLLEGA AL RESTO
@@ -100,10 +100,10 @@ export function renderChartView(root, params) {
             <span class="info-name"></span>
           </div>
           <div class="info-lines"></div>
-          <!-- Riga della posizione: tutta toccabile (apre riepilogo e operazioni);
+          <!-- Riga della posizione: tutta toccabile (apre riepilogo e transazioni);
                a destra l'interruttore del PMC storico (icona a gradini). -->
           <div class="info-position" hidden>
-            <button type="button" class="position-btn" title="Riepilogo e operazioni">
+            <button type="button" class="position-btn" title="Riepilogo e transazioni">
               <span class="position-text"></span>
               <svg class="chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none"
                    stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="9 6 15 12 9 18"/></svg>
@@ -120,8 +120,8 @@ export function renderChartView(root, params) {
         <div class="chart-wrap">
           <div class="chart"></div>
           <div class="chart-message" hidden></div>
-          <!-- Pulsante "+" fisso: nuova operazione su questo strumento -->
-          <button type="button" class="fab" aria-label="Nuova operazione" title="Nuova operazione">+</button>
+          <!-- Pulsante "+" fisso: nuova transazione su questo strumento -->
+          <button type="button" class="fab" aria-label="Nuova transazione" title="Nuova transazione">+</button>
         </div>
       </div>
       <aside class="chart-side"></aside>
@@ -147,20 +147,20 @@ export function renderChartView(root, params) {
 
   let lastData = null;   // ultimi dati ricevuti
   let loadCounter = 0;   // per ignorare risposte "vecchie" (vedi load())
-  let tradesByCandle = new Map(); // indice candela → operazioni di quella candela
+  let tradesByCandle = new Map(); // indice candela → transazioni di quella candela
 
   const chart = new WickChart(root.querySelector(".chart"), {
     // Quando il dito passa su una candela mostro i suoi valori; quando esce
     // dal grafico torno a mostrare l'ultima candela.
     onHover: candle => showOhlc(candle),
-    // Tocco su una candela con operazioni → elenco di quelle operazioni.
+    // Tocco su una candela con transazioni → elenco di quelle transazioni.
     onCandleClick: index => {
       const list = tradesByCandle.get(index);
       const entry = request && findByYahoo(request.symbol);
       if (!list || !entry) return;
       openTradeList(entry.id, {
         tradeIds: list.map(t => t.id),
-        title: `Operazioni del ${formatDate(lastData.candles[index].time)}`,
+        title: `Transazioni del ${formatDate(lastData.candles[index].time)}`,
       });
     },
   });
@@ -197,7 +197,7 @@ export function renderChartView(root, params) {
     applySide(hidden);
   });
 
-  // Pulsante "+": nuova operazione, con lo strumento del grafico già scelto
+  // Pulsante "+": nuova transazione, con lo strumento del grafico già scelto
   // e l'ultima chiusura come prezzo proposto.
   root.querySelector(".fab").addEventListener("click", () => {
     const entry = request && findByYahoo(request.symbol);
@@ -211,7 +211,7 @@ export function renderChartView(root, params) {
     });
   });
 
-  // Riga della posizione → riepilogo ed elenco delle operazioni.
+  // Riga della posizione → riepilogo ed elenco delle transazioni.
   positionBtn.addEventListener("click", () => {
     const entry = request && findByYahoo(request.symbol);
     if (!entry) return;
@@ -225,7 +225,7 @@ export function renderChartView(root, params) {
     showTrades();
   });
 
-  // Operazioni aggiunte, modificate o eliminate → ridisegno marker e PMC.
+  // Transazioni aggiunte, modificate o eliminate → ridisegno marker e PMC.
   const onTradesChanged = () => showTrades();
   window.addEventListener(TRADES_CHANGED, onTradesChanged);
 
@@ -248,7 +248,7 @@ export function renderChartView(root, params) {
     if (changed) {
       load();
     } else {
-      showTrades(); // es. strumento appena aggiunto: ora ha un id per le operazioni
+      showTrades(); // es. strumento appena aggiunto: ora ha un id per le transazioni
     }
   };
   window.addEventListener(SYMBOLS_CHANGED, onSymbolsChanged);
@@ -402,7 +402,7 @@ export function renderChartView(root, params) {
   }
 
   /**
-   * Calcola e disegna tutto ciò che riguarda le operazioni dello strumento:
+   * Calcola e disegna tutto ciò che riguarda le transazioni dello strumento:
    * marker, linea del PMC, PMC storico, riga della posizione e avvisi.
    *
    * @returns {void}
@@ -429,11 +429,11 @@ export function renderChartView(root, params) {
       chart.setOverlay(null);
       elPosition.hidden = true;
       elWarning.hidden = false;
-      elWarning.textContent = "⚠ Operazioni incoerenti: " + err.message;
+      elWarning.textContent = "⚠ Transazioni incoerenti: " + err.message;
       return;
     }
 
-    // 2) Ogni operazione → indice della candela che la contiene.
+    // 2) Ogni transazione → indice della candela che la contiene.
     const candles = lastData.candles;
     const sorted = sortTrades(trades);
     const tzOfCandle = time =>
@@ -441,9 +441,9 @@ export function renderChartView(root, params) {
         ? lastData.gapFill.timezone : lastData.timezone;
     const indexes = locateInCandles(candles, sorted.map(tradeTime), lastData.interval, tzOfCandle, lastData.timezone);
 
-    // 3) Raggruppo per candela e per lato: più operazioni nella stessa candela
+    // 3) Raggruppo per candela e per lato: più transazioni nella stessa candela
     //    diventano un solo marker con quantità sommata e prezzo medio (§7.1).
-    let outside = 0; // operazioni prima dell'inizio delle candele
+    let outside = 0; // transazioni prima dell'inizio delle candele
     const groups = new Map(); // "indice|lato" → { index, side, qty, amount }
     sorted.forEach((t, i) => {
       const index = indexes[i];
@@ -461,7 +461,7 @@ export function renderChartView(root, params) {
     });
     const decimals = typeof lastData.priceHint === "number" ? lastData.priceHint : 2;
     const markers = [];
-    // Pallino al prezzo esatto di ogni singola operazione (dentro la candela).
+    // Pallino al prezzo esatto di ogni singola transazione (dentro la candela).
     sorted.forEach((t, i) => {
       if (indexes[i] >= 0) {
         markers.push({ index: indexes[i], side: t.side, price: Number(t.price) });
@@ -469,19 +469,19 @@ export function renderChartView(root, params) {
     });
     // Una freccia per ogni gruppo (candela + lato), SENZA testo: con acquisti
     // frequenti le scritte si sovrapponevano. Il dettaglio (quantità, prezzo)
-    // si vede toccando la candela, che apre l'elenco delle sue operazioni.
+    // si vede toccando la candela, che apre l'elenco delle sue transazioni.
     for (const g of groups.values()) {
       // .values() restituisce i valori della Map (come Dictionary.Values in C#).
       markers.push({ index: g.index, side: g.side, text: "" });
     }
 
-    // 4) PMC storico: il PMC in vigore su ogni candela, dalla prima operazione in poi.
+    // 4) PMC storico: il PMC in vigore su ogni candela, dalla prima transazione in poi.
     const history = new Array(candles.length).fill(null);
     let stepIndex = 0;
     let current = null;
     const stepIndexes = locateInCandles(candles, pos.steps.map(s => s.time), lastData.interval, tzOfCandle, lastData.timezone);
     for (let i = 0; i < candles.length; i++) {
-      // Applico tutte le operazioni che cadono in questa candela (o prima).
+      // Applico tutte le transazioni che cadono in questa candela (o prima).
       while (stepIndex < pos.steps.length && stepIndexes[stepIndex] <= i) {
         const s = pos.steps[stepIndex];
         current = s.qty > 0 ? s.pmc : null;
@@ -516,13 +516,13 @@ export function renderChartView(root, params) {
     historyBtn.setAttribute("aria-label", historyBtn.title);
     elPosition.hidden = false;
 
-    // 6) Avviso forte (§4.2 B): operazioni prima dell'inizio delle candele.
+    // 6) Avviso forte (§4.2 B): transazioni prima dell'inizio delle candele.
     //    Solo su 1D e 1W, che caricano tutto lo storico: su 1H/4H il periodo
     //    caricato è volutamente limitato (6–12 mesi), quindi non è un problema.
     const fullHistory = lastData.interval === "1d" || lastData.interval === "1wk";
     if (outside > 0 && fullHistory) {
       elWarning.hidden = false;
-      elWarning.textContent = `⚠ ${outside} ${outside === 1 ? "operazione è precedente" : "operazioni sono precedenti"} ` +
+      elWarning.textContent = `⚠ ${outside} ${outside === 1 ? "transazione è precedente" : "transazioni sono precedenti"} ` +
         `alla prima candela e non ${outside === 1 ? "compare" : "compaiono"} sul grafico` +
         (lastData.gapFill ? "." : ": scegli uno storico integrativo dal pulsante ⋯.");
     }

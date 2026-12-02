@@ -10,7 +10,7 @@
  *    la watchlist su un altro dispositivo finché non arriva la sincronizzazione
  *    con GitHub della milestone 5). Il contenuto ha il formato di
  *    symbols.json descritto nel §6.1 del brief.
- *  - Operazioni: commissioni nel PMC sì/no; esporta / importa in EXCEL (il
+ *  - Transazioni: commissioni nel PMC sì/no; esporta / importa in EXCEL (il
  *    formato di Wickmark, vedi excel.js) con anteprima prima di applicare;
  *    backup / ripristino in JSON (trades.json).
  *  - Informazioni: versione e crediti (la licenza della libreria dei grafici
@@ -74,7 +74,7 @@ export function openSettings() {
       </div>
 
       <div class="card">
-        <h2>Operazioni</h2>
+        <h2>Transazioni</h2>
         <label class="check">
           <input type="checkbox" class="include-fees">
           <span>Includi le commissioni nel PMC</span>
@@ -86,11 +86,13 @@ export function openSettings() {
             <input type="file" accept=".xlsx" class="import-excel" hidden>
           </label>
         </div>
-        <p class="backup-links">
-          Backup JSON:
-          <button type="button" class="link-btn export-trades">esporta</button> ·
-          <label class="link-btn">ripristina<input type="file" accept=".json,application/json" class="import-trades" hidden></label>
-        </p>
+        <div class="row row-top">
+          <button type="button" class="btn export-trades">Backup JSON</button>
+          <label class="btn import-label">
+            Ripristina JSON
+            <input type="file" accept=".json,application/json" class="import-trades" hidden>
+          </label>
+        </div>
         <p class="result trades-result" role="status"></p>
       </div>
 
@@ -167,7 +169,7 @@ export function openSettings() {
     }
   });
 
-  // --- Operazioni ----------------------------------------------------------
+  // --- Transazioni ----------------------------------------------------------
   const tradesResult = root.querySelector(".trades-result");
   const feesBox = root.querySelector(".include-fees");
   feesBox.checked = getConfig().includeFees !== false;
@@ -183,7 +185,7 @@ export function openSettings() {
     showResult(tradesResult, "Preparo il file Excel…", null);
     try {
       await exportExcel(getTrades(), getSymbols(), getConfig().includeFees !== false);
-      showResult(tradesResult, `✓ File Excel scaricato (${getTrades().length} operazioni).`, true);
+      showResult(tradesResult, `✓ File Excel scaricato (${getTrades().length} transazioni).`, true);
     } catch (err) {
       showResult(tradesResult, "✗ " + err.message, false);
     } finally {
@@ -213,7 +215,7 @@ export function openSettings() {
 
   root.querySelector(".export-trades").addEventListener("click", () => {
     downloadText("trades.json", exportTradesJson());
-    showResult(tradesResult, `✓ File trades.json scaricato (${getTrades().length} operazioni).`, true);
+    showResult(tradesResult, `✓ File trades.json scaricato (${getTrades().length} transazioni).`, true);
   });
 
   root.querySelector(".import-trades").addEventListener("change", async event => {
@@ -221,21 +223,21 @@ export function openSettings() {
     event.target.value = "";
     if (!file) return;
     const current = getTrades().length;
-    if (current > 0 && !confirm(`Le operazioni attuali (${current}) verranno sostituite. Continuare?`)) {
+    if (current > 0 && !confirm(`Le transazioni attuali (${current}) verranno sostituite. Continuare?`)) {
       return;
     }
     try {
       const count = importTradesJson(await file.text());
-      showResult(tradesResult, `✓ Importate ${count} operazioni.`, true);
+      showResult(tradesResult, `✓ Importate ${count} transazioni.`, true);
     } catch (err) {
-      showResult(tradesResult, "✗ " + err.message + " Le operazioni NON sono state modificate.", false);
+      showResult(tradesResult, "✗ " + err.message + " Le transazioni NON sono state modificate.", false);
     }
   });
 }
 
 /**
  * Pannello di anteprima dell'importazione da Excel: mostra gli errori
- * (se ci sono) oppure il confronto con le operazioni attuali e chiede come
+ * (se ci sono) oppure il confronto con le transazioni attuali e chiede come
  * applicare il file.
  *
  * @param {string} fileName   Nome del file (solo da mostrare).
@@ -266,7 +268,7 @@ function openImportPreview(fileName, sheetName, parsed) {
   const toImport = parsed.trades.filter(t => !dupIds.has(t.id));
   body.innerHTML = head + `
     <dl class="position-summary">
-      <dt>Operazioni nel file</dt><dd>${parsed.trades.length}</dd>
+      <dt>Transazioni nel file</dt><dd>${parsed.trades.length}</dd>
       <dt>Nuove</dt><dd>${diff.added.length}</dd>
       <dt>Modificate</dt><dd>${diff.changed.length}</dd>
       <dt>Invariate</dt><dd>${diff.unchanged.length}</dd>
@@ -283,12 +285,12 @@ function openImportPreview(fileName, sheetName, parsed) {
 
   /**
    * Applica l'importazione.
-   * @param {boolean} removeMissing  true = elimina anche le operazioni non presenti nel file.
+   * @param {boolean} removeMissing  true = elimina anche le transazioni non presenti nel file.
    */
   const apply = removeMissing => {
     const fileIds = new Set(toImport.map(t => t.id));
     const missingIds = new Set(diff.missing.map(t => t.id));
-    // Tengo le operazioni attuali che il file non sostituisce (tranne quelle
+    // Tengo le transazioni attuali che il file non sostituisce (tranne quelle
     // "mancanti", se l'utente ha scelto di eliminarle).
     const kept = getTrades().filter(t => !fileIds.has(t.id) && !(removeMissing && missingIds.has(t.id)));
     try {
@@ -320,14 +322,14 @@ function openImportPreview(fileName, sheetName, parsed) {
   } else if (diff.missing.length > 0) {
     const one = diff.missing.length === 1;
     body.querySelector(".missing-hint").textContent = (one
-      ? "1 operazione presente in Wickmark non è nel file. Puoi eliminarla"
-      : `${diff.missing.length} operazioni presenti in Wickmark non sono nel file. Puoi eliminarle`) +
+      ? "1 transazione presente in Wickmark non è nel file. Puoi eliminarla"
+      : `${diff.missing.length} transazioni presenti in Wickmark non sono nel file. Puoi eliminarle`) +
       " (il file diventa l'elenco completo) oppure " + (one ? "tenerla" : "tenerle") +
       " e importare solo nuove e modificate.";
     addButton(one ? "Importa e tienila" : "Importa e tienile", "btn-primary", () => apply(false));
     addButton(one ? "Importa ed eliminala" : `Importa ed elimina le ${diff.missing.length}`, "btn-danger", () => {
-      if (confirm(one ? "Eliminare l'operazione non presente nel file?"
-        : `Eliminare ${diff.missing.length} operazioni non presenti nel file?`)) apply(true);
+      if (confirm(one ? "Eliminare la transazione non presente nel file?"
+        : `Eliminare ${diff.missing.length} transazioni non presenti nel file?`)) apply(true);
     });
   } else {
     addButton("Importa", "btn-primary", () => apply(false));
@@ -353,7 +355,7 @@ function downloadText(fileName, text) {
 }
 
 /**
- * Mostra l'esito di un'operazione, colorato.
+ * Mostra l'esito di una transazione, colorato.
  *
  * @param {HTMLElement}  el    Paragrafo dove scrivere.
  * @param {string}       text  Messaggio.

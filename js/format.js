@@ -8,7 +8,7 @@
  *  Raccoglie le funzioni che trasformano numeri e orari in testo leggibile
  *  "all'italiana": virgola decimale, punto per le migliaia, date gg/mm/aaaa.
  *  Le usano il grafico (chart.js) e, più avanti, la watchlist e il form delle
- *  operazioni, così il formato è uguale in tutta l'app.
+ *  transazioni, così il formato è uguale in tutta l'app.
  *
  *  È un modulo "puro": niente pagina (DOM) e niente rete.
  *

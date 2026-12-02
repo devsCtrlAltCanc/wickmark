@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- *  store.js — i dati dell'utente: watchlist (symbols.json) e operazioni (trades.json)
+ *  store.js — i dati dell'utente: watchlist (symbols.json) e transazioni (trades.json)
  * ============================================================================
  *
  *  A COSA SERVE
@@ -15,7 +15,7 @@
  *  L'ordine dell'array è l'ordine in cui le righe compaiono nella watchlist.
  *  gapFill = "storico integrativo" scelto dall'utente, es. { "yahoo": "GLXY", "fx": "EURUSD=X" }.
  *
- *  Le OPERAZIONI hanno il formato di trades.json (§6.2 del brief):
+ *  Le TRANSAZIONI hanno il formato di trades.json (§6.2 del brief):
  *
  *    { "version": 1, "trades": [ { "id": "uuid", "symbol": "1QZ", "side": "buy",
  *      "datetime": "2026-11-20T15:32:00+01:00", "qty": 5, "price": 212.40,
@@ -167,7 +167,7 @@ export function updateSymbol(id, changes) {
 
 /**
  * Toglie uno strumento dalla watchlist.
- * (Alla milestone 4: le operazioni registrate su questo strumento NON vengono
+ * (Alla milestone 4: le transazioni registrate su questo strumento NON vengono
  *  cancellate; se lo si riaggiunge con lo stesso id ricompaiono.)
  *
  * @param {string} id
@@ -256,13 +256,13 @@ export function importSymbolsJson(text) {
 
 
 // ===========================================================================
-//  OPERAZIONI (trades.json)
+//  TRANSAZIONI (trades.json)
 // ===========================================================================
 
 /** Chiave del localStorage che contiene trades.json. */
 const TRADES_KEY = "wickmark.trades";
 
-/** Nome dell'evento lanciato a ogni modifica delle operazioni. */
+/** Nome dell'evento lanciato a ogni modifica delle transazioni. */
 export const TRADES_CHANGED = "wickmark:trades-changed";
 
 /**
@@ -297,7 +297,7 @@ function writeTradesDoc(doc) {
 }
 
 /**
- * Operazioni registrate, tutte oppure di un solo strumento.
+ * Transazioni registrate, tutte oppure di un solo strumento.
  *
  * @param {string} [symbolId]  Id dello strumento (es. "1QZ"); se assente: tutte.
  * @returns {Array<object>} Copia dell'elenco, nell'ordine di inserimento.
@@ -319,15 +319,15 @@ export function getPosition(symbolId) {
 }
 
 /**
- * Salva un'operazione nuova (senza id) o modificata (con id).
+ * Salva una transazione nuova (senza id) o modificata (con id).
  *
- * Prima di salvare ricalcola TUTTE le operazioni dello strumento: se con
+ * Prima di salvare ricalcola TUTTE le transazioni dello strumento: se con
  * questa modifica una vendita supera la quantità posseduta, lancia un errore
- * (PmcError) e non salva nulla (§6.3: "l'operazione non viene salvata").
+ * (PmcError) e non salva nulla (§6.3: "la transazione non viene salvata").
  *
- * @param {object} trade  Operazione nel formato di trades.json.
- * @returns {object} L'operazione salvata (con id).
- * @throws {PmcError} Se l'operazione rende incoerente lo storico.
+ * @param {object} trade  Transazione nel formato di trades.json.
+ * @returns {object} La transazione salvata (con id).
+ * @throws {PmcError} Se la transazione rende incoerente lo storico.
  */
 export function saveTrade(trade) {
   const doc = readTradesDoc();
@@ -351,12 +351,12 @@ export function saveTrade(trade) {
 }
 
 /**
- * Elimina un'operazione. Anche qui si ricontrolla lo storico: eliminare un
+ * Elimina una transazione. Anche qui si ricontrolla lo storico: eliminare un
  * acquisto può rendere "scoperta" una vendita successiva.
  *
  * @param {string} id
  * @returns {void}
- * @throws {PmcError} Se senza questa operazione lo storico diventa incoerente.
+ * @throws {PmcError} Se senza questa transazione lo storico diventa incoerente.
  */
 export function deleteTrade(id) {
   const doc = readTradesDoc();
@@ -378,12 +378,12 @@ export function exportTradesJson() {
 }
 
 /**
- * Sostituisce TUTTE le operazioni con il contenuto di un file trades.json.
- * Controlla il formato di ogni operazione e, strumento per strumento, che lo
+ * Sostituisce TUTTE le transazioni con il contenuto di un file trades.json.
+ * Controlla il formato di ogni transazione e, strumento per strumento, che lo
  * storico sia coerente (nessuna vendita oltre la quantità posseduta).
  *
  * @param {string} text  Contenuto del file.
- * @returns {number} Numero di operazioni importate.
+ * @returns {number} Numero di transazioni importate.
  * @throws {Error} Se il file non è valido (in quel caso non cambia nulla).
  */
 export function importTradesJson(text) {
@@ -402,7 +402,7 @@ export function importTradesJson(text) {
       (t.side === "buy" || t.side === "sell") && !Number.isNaN(Date.parse(t.datetime)) &&
       Number(t.qty) > 0 && Number(t.price) > 0;
     if (!ok) {
-      throw new Error("Operazione non valida: " + JSON.stringify(t).slice(0, 120));
+      throw new Error("Transazione non valida: " + JSON.stringify(t).slice(0, 120));
     }
     if (ids.has(t.id)) throw new Error(`Id ripetuto: ${t.id}`);
     ids.add(t.id);
@@ -425,7 +425,7 @@ export function importTradesJson(text) {
 }
 
 /**
- * Avvisa gli altri moduli che le operazioni vanno ricalcolate anche se non
+ * Avvisa gli altri moduli che le transazioni vanno ricalcolate anche se non
  * sono cambiate (es. è cambiata l'opzione "commissioni nel PMC").
  *
  * @returns {void}
@@ -435,7 +435,7 @@ export function notifyTradesChanged() {
 }
 
 /**
- * Sostituisce l'intero elenco delle operazioni con quello indicato (usato
+ * Sostituisce l'intero elenco delle transazioni con quello indicato (usato
  * dall'import da Excel dopo l'anteprima). Prima controlla, strumento per
  * strumento, che lo storico sia coerente: se non lo è non cambia nulla.
  *

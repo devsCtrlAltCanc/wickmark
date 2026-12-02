@@ -1,18 +1,18 @@
 /**
  * ============================================================================
- *  excel.js — esportazione e importazione delle operazioni in Excel (.xlsx)
+ *  excel.js — esportazione e importazione delle transazioni in Excel (.xlsx)
  * ============================================================================
  *
  *  A COSA SERVE
  *  ------------
- *  - exportExcel(): crea il file "Wickmark_operazioni.xlsx" con i fogli
- *      Operazioni  → una riga per operazione, formattata, con menù a tendina
- *                    per Strumento e Operazione e il controvalore calcolato;
+ *  - exportExcel(): crea il file "Wickmark_transazioni.xlsx" con i fogli
+ *      Transazioni  → una riga per transazione, formattata, con menù a tendina
+ *                    per Strumento e Transazione e il controvalore calcolato;
  *      Riepilogo   → posizione per strumento (quantità, PMC, investito...);
  *      Strumenti   → la watchlist, come riferimento;
  *      Istruzioni  → come modificare e reimportare il file.
  *  - readExcel(): legge un file .xlsx e restituisce le righe del foglio
- *    Operazioni (o del primo foglio che ha le colonne giuste). Le regole di
+ *    Transazioni (o del primo foglio che ha le colonne giuste). Le regole di
  *    interpretazione sono in excel-format.js.
  *
  *  LA LIBRERIA
@@ -30,7 +30,7 @@ import { computePosition, sortTrades } from "./pmc.js";
 /** Indirizzo della libreria, con versione fissata. */
 const EXCELJS_URL = "https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js";
 
-/** Righe vuote già predisposte (menù e formule) in fondo al foglio Operazioni. */
+/** Righe vuote già predisposte (menù e formule) in fondo al foglio Transazioni. */
 const EMPTY_ROWS = 200;
 
 /** Colori in formato Excel (ARGB: trasparenza + rosso + verde + blu). */
@@ -58,7 +58,7 @@ function loadExcelJS() {
   if (window.ExcelJS) return Promise.resolve(window.ExcelJS);
   if (!loading) {
     // new Promise((resolve, reject) => ...) crea una Promise "a mano": si
-    // chiama resolve quando l'operazione riesce, reject quando fallisce.
+    // chiama resolve quando la transazione riesce, reject quando fallisce.
     // Paragone C#: come TaskCompletionSource.
     loading = new Promise((resolve, reject) => {
       const script = document.createElement("script");
@@ -75,9 +75,9 @@ function loadExcelJS() {
 }
 
 /**
- * Crea e fa scaricare il file Excel delle operazioni.
+ * Crea e fa scaricare il file Excel delle transazioni.
  *
- * @param {Array<object>} trades       Tutte le operazioni (trades.json).
+ * @param {Array<object>} trades       Tutte le transazioni (trades.json).
  * @param {Array<object>} symbols      La watchlist (symbols.json).
  * @param {boolean}       includeFees  Opzione "commissioni nel PMC" (per il riepilogo).
  * @returns {Promise<void>}
@@ -100,13 +100,13 @@ export async function exportExcel(trades, symbols, includeFees) {
   link.href = URL.createObjectURL(blob);
   const today = new Date();
   const pad = n => String(n).padStart(2, "0");
-  link.download = `Wickmark_operazioni_${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}.xlsx`;
+  link.download = `Wickmark_transazioni_${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}.xlsx`;
   link.click();
   URL.revokeObjectURL(link.href);
 }
 
 /**
- * Foglio "Operazioni": una riga per operazione, ordinate per strumento
+ * Foglio "Transazioni": una riga per transazione, ordinate per strumento
  * (nell'ordine della watchlist) e poi per data.
  *
  * @param {object}        wb       Cartella di lavoro ExcelJS.
@@ -116,7 +116,7 @@ export async function exportExcel(trades, symbols, includeFees) {
  */
 function addOperationsSheet(wb, trades, symbols) {
   // views: blocco la prima riga (l'intestazione resta visibile scorrendo).
-  const ws = wb.addWorksheet("Operazioni", { views: [{ state: "frozen", ySplit: 1 }] });
+  const ws = wb.addWorksheet("Transazioni", { views: [{ state: "frozen", ySplit: 1 }] });
 
   const widths = { id: 14, symbol: 12, date: 12, time: 8, side: 12, qty: 12, price: 13,
     fees: 12, currency: 8, total: 15, note: 50 };
@@ -174,7 +174,7 @@ function addOperationsSheet(wb, trades, symbols) {
     // Menù a tendina.
     row.getCell("side").dataValidation = {
       type: "list", allowBlank: true, formulae: ['"Acquisto,Vendita"'],
-      showErrorMessage: true, errorTitle: "Operazione", error: "Scegli Acquisto o Vendita.",
+      showErrorMessage: true, errorTitle: "Acquisto/Vendita", error: "Scegli Acquisto o Vendita.",
     };
     if (symbolList) {
       row.getCell("symbol").dataValidation = {
@@ -182,7 +182,7 @@ function addOperationsSheet(wb, trades, symbols) {
         showErrorMessage: true, errorTitle: "Strumento", error: "Scegli uno strumento del foglio Strumenti.",
       };
     }
-    // Colore del tipo di operazione (solo per le righe esportate).
+    // Colore del tipo di transazione (solo per le righe esportate).
     if (r <= lastDataRow) {
       const isSell = row.getCell("side").value === "Vendita";
       row.getCell("side").font = { bold: true, color: { argb: isSell ? XL.sell : XL.buy } };
@@ -206,7 +206,7 @@ function addSummarySheet(wb, trades, symbols, includeFees) {
   ws.columns = [
     { header: "Strumento", key: "id", width: 12 },
     { header: "Nome", key: "name", width: 36 },
-    { header: "Operazioni", key: "count", width: 11 },
+    { header: "Transazioni", key: "count", width: 11 },
     { header: "Quantità", key: "qty", width: 14 },
     { header: "PMC", key: "pmc", width: 14 },
     { header: "Investito", key: "cost", width: 14 },
@@ -221,7 +221,7 @@ function addSummarySheet(wb, trades, symbols, includeFees) {
     try {
       pos = computePosition(list, { includeFees: includeFees });
     } catch (e) {
-      ws.addRow({ id: s.id, name: "Operazioni incoerenti: " + e.message });
+      ws.addRow({ id: s.id, name: "Transazioni incoerenti: " + e.message });
       continue;
     }
     ws.addRow({
@@ -279,18 +279,18 @@ function addInstructionsSheet(wb) {
   const ws = wb.addWorksheet("Istruzioni");
   ws.getColumn(1).width = 110;
   const lines = [
-    ["Wickmark — file delle operazioni", true],
+    ["Wickmark — file delle transazioni", true],
     [""],
     ["Come si usa", true],
-    ["1. Modifica, aggiungi o cancella righe nel foglio Operazioni, poi in Wickmark: Impostazioni → Operazioni → Importa da Excel."],
-    ["2. Prima di applicare, Wickmark mostra un'anteprima: operazioni nuove, modificate, invariate e non presenti nel file."],
+    ["1. Modifica, aggiungi o cancella righe nel foglio Transazioni, poi in Wickmark: Impostazioni → Transazioni → Importa da Excel."],
+    ["2. Prima di applicare, Wickmark mostra un'anteprima: transazioni nuove, modificate, invariate e non presenti nel file."],
     ["3. Puoi anche incollare dati presi da altri fogli: le colonne si riconoscono per NOME, non per posizione."],
     [""],
-    ["Colonne del foglio Operazioni", true],
+    ["Colonne del foglio Transazioni", true],
     ["ID — lascialo vuoto per le righe nuove (Wickmark lo genera). Non modificarlo nelle righe esistenti: serve a riconoscerle."],
     ["Strumento — id della watchlist (es. 1QZ), oppure simbolo Yahoo (1QZ.DE) o ISIN. Menù a tendina dal foglio Strumenti."],
     ["Data — gg/mm/aaaa.   Ora — hh:mm (facoltativa: se vuota vale 12:00)."],
-    ["Operazione — Acquisto o Vendita."],
+    ["Acquisto/Vendita — scegli dal menù a tendina."],
     ["Quantità, Prezzo (per unità), Commissioni (facoltative) — numeri, con la virgola decimale."],
     ["Valuta — facoltativa (se vuota: quella dello strumento).   Nota — testo libero."],
     ["Controvalore — calcolato con una formula, solo da leggere: non viene importato."],
@@ -320,9 +320,9 @@ function styleHeader(row) {
 
 /**
  * Legge un file .xlsx scelto dall'utente e restituisce le righe del foglio
- * con le operazioni, a partire dalla riga di intestazione.
+ * con le transazioni, a partire dalla riga di intestazione.
  *
- * Quale foglio: "Operazioni" se esiste; altrimenti il primo foglio che, nelle
+ * Quale foglio: "Transazioni" se esiste; altrimenti il primo foglio che, nelle
  * prime 20 righe, ha una riga con le colonne obbligatorie (così funziona anche
  * con fogli personali che hanno un titolo sopra la tabella).
  *
@@ -337,8 +337,10 @@ export async function readExcel(file) {
   await wb.xlsx.load(await file.arrayBuffer());
 
   const sheets = wb.worksheets.slice();
-  // Prima "Operazioni", poi gli altri nell'ordine del file.
-  sheets.sort((a, b) => (b.name === "Operazioni") - (a.name === "Operazioni"));
+  // Prima "Transazioni" (o "Operazioni", il nome dei file esportati prima
+  // del 02/12/2026), poi gli altri nell'ordine del file.
+  const preferred = ws => (ws.name === "Transazioni" || ws.name === "Operazioni" ? 1 : 0);
+  sheets.sort((a, b) => preferred(b) - preferred(a));
 
   for (const ws of sheets) {
     const all = [];
@@ -356,7 +358,7 @@ export async function readExcel(file) {
       }
     }
   }
-  throw new Error("Nessun foglio ha le colonne richieste (Strumento, Data, Operazione, Quantità, Prezzo).");
+  throw new Error("Nessun foglio ha le colonne richieste (Strumento, Data, Acquisto/Vendita, Quantità, Prezzo).");
 }
 
 /**

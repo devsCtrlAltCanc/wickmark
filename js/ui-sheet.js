@@ -8,7 +8,7 @@
  *  - openSheet(): apre un pannello sopra la pagina. Sul telefono sale dal
  *    basso (come nelle app), sul PC compare al centro come una finestra.
  *    Lo usano la ricerca dei simboli, la scheda dello strumento e (milestone
- *    4) il form delle operazioni.
+ *    4) il form delle transazioni.
  *  - showToast(): un messaggio breve in basso che sparisce da solo
  *    (es. "Aggiunto alla watchlist").
  *

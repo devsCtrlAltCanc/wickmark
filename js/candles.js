@@ -145,14 +145,14 @@ export function localDayAndMinute(time, timeZone) {
 }
 
 /**
- * Trova, per ogni orario (es. quello di un'operazione), la candela che lo
+ * Trova, per ogni orario (es. quello di una transazione), la candela che lo
  * contiene nel timeframe corrente. Serve per agganciare i marker delle
- * operazioni e la linea del PMC storico alle candele.
+ * transazioni e la linea del PMC storico alle candele.
  *
  * REGOLA
  *  - 1H / 4H: la candela è l'ultima che inizia prima (o esattamente) di
  *    quell'orario. Un acquisto alle 15:32 va sulla candela delle 15:00;
- *    un'operazione fuori orario di borsa (es. 18:00) va sull'ultima candela
+ *    una transazione fuori orario di borsa (es. 18:00) va sull'ultima candela
  *    della giornata.
  *  - 1D / 1W: si confronta il GIORNO (o la settimana) nel fuso della borsa,
  *    non l'orario: la candela giornaliera di Xetra ha orario 09:00, ma un

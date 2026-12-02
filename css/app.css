@@ -323,7 +323,7 @@ body[data-view="chart"] .tab-chart { color: var(--accent); }
 .result.ok { color: var(--up); }
 .result.error { color: var(--down); }
 
-/* ---------------------------------------------------------------- operazioni sul grafico */
+/* ---------------------------------------------------------------- transazioni sul grafico */
 /* Riga della posizione sotto le informazioni: "5 · PMC 198,35 € · +123,45 € (+5,2%)  >"
    È un pulsante largo e alto quanto un dito (40px): facile da toccare sul telefono. */
 .info-position { display: flex; align-items: center; gap: 4px; margin: 4px 0 2px; }
@@ -360,7 +360,7 @@ body[data-view="chart"] .tab-chart { color: var(--accent); }
 .wl-position { font-size: 12px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wl-pl { font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-/* ---------------------------------------------------------------- form operazione */
+/* ---------------------------------------------------------------- form transazione */
 .trade-form { display: flex; flex-direction: column; gap: 12px; }
 .trade-symbol { margin: 0; font-size: 15px; }
 .trade-symbol span, .trade-symbol small { color: var(--text-dim); }
@@ -402,7 +402,7 @@ select, input[type="date"], input[type="time"] {
 .check { display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
 .check input { width: 18px; height: 18px; accent-color: var(--accent); }
 
-/* ---------------------------------------------------------------- elenco operazioni */
+/* ---------------------------------------------------------------- elenco transazioni */
 .position-summary {
   display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0 0 12px;
   font-size: 14px; font-variant-numeric: tabular-nums;
@@ -422,9 +422,6 @@ select, input[type="date"], input[type="time"] {
 .trade-extra { text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---------------------------------------------------------------- import/export Excel */
-.backup-links { margin: 10px 0 0; font-size: 12px; color: var(--text-dim); }
-.backup-links .link-btn { margin-left: 2px; }
-.backup-links label.link-btn { cursor: pointer; }
 .error-title { color: var(--down); margin: 8px 0; }
 .import-errors { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.6; color: var(--text); }
 .import-actions { margin-top: 12px; }

@@ -80,7 +80,7 @@ export function createWatchlistPanel(container, options) {
     refreshQuotes();
   };
   window.addEventListener(SYMBOLS_CHANGED, onChange);
-  // Le operazioni cambiano quantità, PMC e P/L: basta ridisegnare.
+  // Le transazioni cambiano quantità, PMC e P/L: basta ridisegnare.
   const onTrades = () => render();
   window.addEventListener(TRADES_CHANGED, onTrades);
 
@@ -191,7 +191,7 @@ function positionLine(s, q) {
   try {
     pos = getPosition(s.id);
   } catch (e) {
-    return `<span class="wl-position down">operazioni incoerenti</span>`;
+    return `<span class="wl-position down">transazioni incoerenti</span>`;
   }
   if (!(pos.qty > 0)) return "";
   const cur = s.currency || (q && q.currency);
