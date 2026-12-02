@@ -23,6 +23,8 @@ Progetto in sviluppo. Le istruzioni complete di installazione arriveranno in `do
 | `js/store.js` | watchlist (formato `symbols.json`, §6.1) e operazioni (`trades.json`, §6.2) salvate nel browser |
 | `js/pmc.js` | calcolo del PMC (costo medio ponderato), modulo puro e testato |
 | `js/ui-trade-form.js` | form delle operazioni (nuova, modifica, elimina) ed elenco per strumento |
+| `js/excel.js` | esportazione e importazione delle operazioni in Excel (libreria ExcelJS, caricata solo quando serve) |
+| `js/excel-format.js` | regole del formato Excel di Wickmark (colonne per nome, date, doppioni), modulo puro e testato |
 | `js/chart.js` | disegno del grafico con Lightweight Charts |
 | `js/api-market.js` | chiamate al Worker (dati di mercato) |
 | `js/candles.js` | calcoli sulle candele (aggregazione 4H, aggancio delle operazioni), modulo puro e testato |

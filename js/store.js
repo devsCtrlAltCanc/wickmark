@@ -433,3 +433,28 @@ export function importTradesJson(text) {
 export function notifyTradesChanged() {
   window.dispatchEvent(new CustomEvent(TRADES_CHANGED));
 }
+
+/**
+ * Sostituisce l'intero elenco delle operazioni con quello indicato (usato
+ * dall'import da Excel dopo l'anteprima). Prima controlla, strumento per
+ * strumento, che lo storico sia coerente: se non lo è non cambia nulla.
+ *
+ * @param {Array<object>} trades  Elenco completo, nel formato di trades.json.
+ * @returns {void}
+ * @throws {Error} Messaggio "STRUMENTO: ..." se una vendita supera il posseduto.
+ */
+export function replaceTrades(trades) {
+  const bySymbol = new Map();
+  for (const t of trades) {
+    if (!bySymbol.has(t.symbol)) bySymbol.set(t.symbol, []);
+    bySymbol.get(t.symbol).push(t);
+  }
+  for (const [symbol, list] of bySymbol) {
+    try {
+      computePosition(list, { includeFees: getConfig().includeFees !== false });
+    } catch (err) {
+      throw new Error(`${symbol}: ${err.message}`);
+    }
+  }
+  writeTradesDoc({ version: 1, trades: trades });
+}

@@ -467,14 +467,12 @@ export function renderChartView(root, params) {
         markers.push({ index: indexes[i], side: t.side, price: Number(t.price) });
       }
     });
-    // Freccia con testo per ogni gruppo (candela + lato).
+    // Una freccia per ogni gruppo (candela + lato), SENZA testo: con acquisti
+    // frequenti le scritte si sovrapponevano. Il dettaglio (quantità, prezzo)
+    // si vede toccando la candela, che apre l'elenco delle sue operazioni.
     for (const g of groups.values()) {
       // .values() restituisce i valori della Map (come Dictionary.Values in C#).
-      markers.push({
-        index: g.index,
-        side: g.side,
-        text: `${g.side === "buy" ? "B" : "S"} ${formatQty(g.qty)} @ ${formatNumber(g.amount / g.qty, decimals)}`,
-      });
+      markers.push({ index: g.index, side: g.side, text: "" });
     }
 
     // 4) PMC storico: il PMC in vigore su ogni candela, dalla prima operazione in poi.

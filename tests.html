@@ -12,6 +12,7 @@
   - js/candles.js: aggancio di un orario (es. un'operazione) alla candela giusta.
   - js/pmc.js: calcolo del prezzo medio di carico (§6.3 del brief).
   - js/format.js: lettura dei numeri scritti dall'utente ("212,40").
+  - js/excel-format.js: regole del file Excel (colonne, date, doppioni).
 
   Non serve nessun framework di test: test() e assertEqual() sono definiti qui
   sotto, in poche righe. Paragone C#: è un mini-NUnit fatto a mano.
@@ -38,6 +39,7 @@
     import { aggregate4h, localDayAndMinute, locateInCandles } from "./js/candles.js";
     import { computePosition, previewTrade, PmcError } from "./js/pmc.js";
     import { parseDecimal, toLocalIso } from "./js/format.js";
+    import { mapHeaders, parseSide, parseDateCell, parseTimeCell, rowsToTrades, diffTrades } from "./js/excel-format.js";
 
     // ------------------------------------------------------------------
     //  Mini "framework" di test
@@ -378,6 +380,101 @@
       const iso = toLocalIso(d);
       assertEqual(/^2026-11-20T15:32:00[+-]\d\d:\d\d$/.test(iso), true, "formato " + iso);
       assertEqual(Date.parse(iso), d.getTime(), "stesso istante");
+    });
+
+    // ------------------------------------------------------------------
+    //  Test di excel-format.js
+    // ------------------------------------------------------------------
+    section("excel-format.js — file Excel delle operazioni");
+
+    const wl = [
+      { id: "1QZ", yahoo: "1QZ.DE", isin: "US19260Q1076", currency: "EUR" },
+      { id: "GLXY", yahoo: "GLXY", isin: null, currency: "USD" },
+      { id: "0P0", yahoo: "0P0.DE", isin: "US36317J2096", currency: "EUR" },
+    ];
+    let counter = 0;
+    const newId = () => "new-" + (++counter);
+
+    test("Colonne riconosciute per nome, in qualsiasi ordine e con accenti/a capo", () => {
+      const r = mapHeaders(["Nota", "Prezzo\n(€)", "QUANTITA", "Operazione", "Data", "Strumento"]);
+      assertEqual(r.missing, [], "colonne mancanti");
+      assertEqual([r.map.note, r.map.price, r.map.qty, r.map.side, r.map.date, r.map.symbol], [0, 1, 2, 3, 4, 5], "posizioni");
+    });
+
+    test("Foglio personale: 'Operazione' vince su 'Tipo', l'ISIN vince sul ticker", () => {
+      const r = mapHeaders(["#", "Data", "Ticker", "ISIN", "Tipo\n(Stock/ETF)", "Operazione\n(Acq./Vend.)", "Quantità", "Prezzo\nper Share"]);
+      assertEqual([r.map.side, r.map.symbol, r.map.price], [5, 3, 7], "posizioni");
+    });
+
+    test("Colonne obbligatorie mancanti → elenco", () => {
+      assertEqual(mapHeaders(["Data", "Prezzo"]).missing, ["Strumento", "Operazione", "Quantità"], "mancanti");
+    });
+
+    test("Operazione: Acquisto/Vendita in varie forme", () => {
+      assertEqual(["Acquisto", "acq.", "A", "Buy", "Vendita", "Vend.", "s", "boh"].map(parseSide),
+        ["buy", "buy", "buy", "buy", "sell", "sell", "sell", null], "lati");
+    });
+
+    test("Data: oggetto Date di Excel, numero di serie e testo", () => {
+      assertEqual(parseDateCell(new Date(Date.UTC(2026, 10, 13))), { y: 2026, m: 11, d: 13 }, "Date");
+      assertEqual(parseDateCell(46339), { y: 2026, m: 11, d: 13 }, "numero di serie");
+      assertEqual(parseDateCell("13/11/2026"), { y: 2026, m: 11, d: 13 }, "gg/mm/aaaa");
+      assertEqual(parseDateCell("2026-11-13"), { y: 2026, m: 11, d: 13 }, "aaaa-mm-gg");
+      assertEqual(parseDateCell("31/02/2026"), null, "data inesistente");
+    });
+
+    test("Ora: vuota = 12:00, testo, frazione di giorno", () => {
+      assertEqual([parseTimeCell(""), parseTimeCell("15:32"), parseTimeCell(0.75), parseTimeCell("25:00")],
+        [{ h: 12, min: 0 }, { h: 15, min: 32 }, { h: 18, min: 0 }, null], "ore");
+    });
+
+    test("Righe → operazioni: ID generato, strumento per id/Yahoo/ISIN, righe vuote saltate", () => {
+      const rows = [
+        ["ID", "Strumento", "Data", "Ora", "Operazione", "Quantità", "Prezzo", "Commissioni", "Nota"],
+        ["", "1QZ", "10/09/2026", "", "Acquisto", 2, "147,64", "", "Scalable"],
+        ["x1", "0P0.DE", new Date(Date.UTC(2026, 8, 11)), "09:30", "Acquisto", 12, 21.605, 0.99, ""],
+        ["", "US36317J2096", "12/09/2026", "", "Vendita", 5, 22, 0, ""],
+        ["", "", "", "", "", "", "", "", ""],
+      ];
+      const r = rowsToTrades(rows, wl, newId);
+      assertEqual(r.errors, [], "errori");
+      assertEqual(r.trades.length, 3, "operazioni");
+      assertEqual(r.skipped, 1, "righe vuote");
+      assertEqual(r.trades.map(t => t.symbol), ["1QZ", "0P0", "0P0"], "strumenti");
+      assertEqual([r.trades[0].price, r.trades[1].fees, r.trades[2].side], [147.64, 0.99, "sell"], "valori");
+      assertEqual(r.generatedIds.has(r.trades[0].id) && !r.generatedIds.has("x1"), true, "id generati");
+      assertEqual(r.trades[0].datetime.slice(0, 16), "2026-09-10T12:00", "ora predefinita 12:00");
+    });
+
+    test("Righe non valide → errori con il numero di riga, nessuna operazione", () => {
+      const rows = [
+        ["Strumento", "Data", "Operazione", "Quantità", "Prezzo"],
+        ["XXX", "10/09/2026", "Acquisto", 1, 1],
+        ["1QZ", "99/99/2026", "Boh", 0, 5],
+      ];
+      const r = rowsToTrades(rows, wl, newId);
+      assertEqual(r.errors.length, 2, "numero di errori");
+      assertEqual(r.errors[0].startsWith("Riga 2: strumento"), true, r.errors[0]);
+      assertEqual(r.errors[1].startsWith("Riga 3: data non valida; operazione"), true, r.errors[1]);
+    });
+
+    test("Confronto: nuove, modificate, invariate, mancanti e probabili doppioni", () => {
+      const base = { symbol: "1QZ", side: "buy", qty: 2, price: 100, fees: 0, currency: "EUR" };
+      const current = [
+        { ...base, id: "a", datetime: "2026-09-10T12:00:00+02:00" },
+        { ...base, id: "b", datetime: "2026-09-11T12:00:00+02:00" },
+        { ...base, id: "c", datetime: "2026-09-12T12:00:00+02:00" },
+        { ...base, id: "d", datetime: "2026-09-13T12:00:00+02:00" },
+      ];
+      const file = [
+        { ...base, id: "a", datetime: "2026-09-10T12:00:00+02:00" },              // invariata
+        { ...base, id: "b", datetime: "2026-09-11T12:00:00+02:00", price: 101 },  // modificata
+        { ...base, id: "g1", datetime: "2026-09-12T15:00:00+02:00" },             // = "c" senza ID → doppione
+        { ...base, id: "g2", datetime: "2026-09-20T12:00:00+02:00" },             // nuova
+      ];
+      const d = diffTrades(file, current, new Set(["g1", "g2"]));
+      assertEqual([d.unchanged, d.changed, d.duplicates, d.added, d.missing].map(x => x.map(t => t.id)),
+        [["a"], ["b"], ["g1"], ["g2"], ["d"]], "classificazione");
     });
 
     // ------------------------------------------------------------------

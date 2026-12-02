@@ -10,8 +10,9 @@
  *    la watchlist su un altro dispositivo finché non arriva la sincronizzazione
  *    con GitHub della milestone 5). Il contenuto ha il formato di
  *    symbols.json descritto nel §6.1 del brief.
- *  - Operazioni: commissioni nel PMC sì/no, esporta / importa trades.json
- *    (backup finché i dati stanno solo nel browser).
+ *  - Operazioni: commissioni nel PMC sì/no; esporta / importa in EXCEL (il
+ *    formato di Wickmark, vedi excel.js) con anteprima prima di applicare;
+ *    backup / ripristino in JSON (trades.json).
  *  - Informazioni: versione e crediti (la licenza della libreria dei grafici
  *    chiede di citare TradingView).
  *
@@ -29,9 +30,12 @@ import { getConfig, setConfig } from "./config.js";
 import { pingWorker } from "./api-market.js";
 import {
   exportSymbolsJson, importSymbolsJson, getSymbols,
-  exportTradesJson, importTradesJson, getTrades, notifyTradesChanged,
+  exportTradesJson, importTradesJson, getTrades, notifyTradesChanged, replaceTrades,
 } from "./store.js";
-import { openSheet } from "./ui-sheet.js";
+import { openSheet, showToast } from "./ui-sheet.js";
+import { exportExcel, readExcel } from "./excel.js";
+import { rowsToTrades, diffTrades } from "./excel-format.js";
+import { escapeHtml } from "./format.js";
 
 /**
  * Apre il pannello delle impostazioni sopra la schermata corrente.
@@ -76,12 +80,17 @@ export function openSettings() {
           <span>Includi le commissioni nel PMC</span>
         </label>
         <div class="row row-top">
-          <button type="button" class="btn export-trades">Esporta operazioni</button>
+          <button type="button" class="btn export-excel">Esporta in Excel</button>
           <label class="btn import-label">
-            Importa operazioni
-            <input type="file" accept=".json,application/json" class="import-trades" hidden>
+            Importa da Excel
+            <input type="file" accept=".xlsx" class="import-excel" hidden>
           </label>
         </div>
+        <p class="backup-links">
+          Backup JSON:
+          <button type="button" class="link-btn export-trades">esporta</button> ·
+          <label class="link-btn">ripristina<input type="file" accept=".json,application/json" class="import-trades" hidden></label>
+        </p>
         <p class="result trades-result" role="status"></p>
       </div>
 
@@ -167,6 +176,41 @@ export function openSettings() {
     notifyTradesChanged(); // PMC da ricalcolare ovunque (grafico, watchlist)
   });
 
+  // Excel: esportazione.
+  root.querySelector(".export-excel").addEventListener("click", async event => {
+    const btn = event.currentTarget;
+    btn.disabled = true;
+    showResult(tradesResult, "Preparo il file Excel…", null);
+    try {
+      await exportExcel(getTrades(), getSymbols(), getConfig().includeFees !== false);
+      showResult(tradesResult, `✓ File Excel scaricato (${getTrades().length} operazioni).`, true);
+    } catch (err) {
+      showResult(tradesResult, "✗ " + err.message, false);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  // Excel: importazione → lettura, controllo, anteprima (pannello a parte).
+  root.querySelector(".import-excel").addEventListener("change", async event => {
+    const file = event.target.files[0];
+    event.target.value = "";
+    if (!file) return;
+    showResult(tradesResult, "Leggo il file…", null);
+    try {
+      const sheet = await readExcel(file);
+      const parsed = rowsToTrades(sheet.rows, getSymbols(), () => crypto.randomUUID());
+      // Gli errori vengono numerati dalla riga di intestazione: li riporto
+      // ai numeri di riga veri del foglio.
+      const offset = sheet.firstRow - 1;
+      parsed.errors = parsed.errors.map(e => e.replace(/^Riga (\d+)/, (m, n) => `Riga ${Number(n) + offset}`));
+      showResult(tradesResult, "", null);
+      openImportPreview(file.name, sheet.sheet, parsed);
+    } catch (err) {
+      showResult(tradesResult, "✗ " + err.message, false);
+    }
+  });
+
   root.querySelector(".export-trades").addEventListener("click", () => {
     downloadText("trades.json", exportTradesJson());
     showResult(tradesResult, `✓ File trades.json scaricato (${getTrades().length} operazioni).`, true);
@@ -187,6 +231,107 @@ export function openSettings() {
       showResult(tradesResult, "✗ " + err.message + " Le operazioni NON sono state modificate.", false);
     }
   });
+}
+
+/**
+ * Pannello di anteprima dell'importazione da Excel: mostra gli errori
+ * (se ci sono) oppure il confronto con le operazioni attuali e chiede come
+ * applicare il file.
+ *
+ * @param {string} fileName   Nome del file (solo da mostrare).
+ * @param {string} sheetName  Foglio letto.
+ * @param {{trades: Array<object>, errors: Array<string>}} parsed  Risultato di rowsToTrades.
+ * @returns {void}
+ */
+function openImportPreview(fileName, sheetName, parsed) {
+  const body = document.createElement("div");
+  body.className = "import-preview";
+  const sheet = openSheet({ title: "Importa da Excel", body: body, tall: parsed.errors.length > 0 });
+  const head = `<p class="hint">${escapeHtml(fileName)} · foglio "${escapeHtml(sheetName)}"</p>`;
+
+  if (parsed.errors.length > 0) {
+    // Con errori non si importa nulla: meglio correggere il file e riprovare.
+    const shown = parsed.errors.slice(0, 30);
+    body.innerHTML = head + `
+      <p class="error-title">✗ ${parsed.errors.length} ${parsed.errors.length === 1 ? "riga non valida" : "righe non valide"}:
+         correggi il file e riprova. Nulla è stato importato.</p>
+      <ul class="import-errors">${shown.map(e => `<li>${escapeHtml(e)}</li>`).join("")}</ul>
+      ${parsed.errors.length > shown.length ? `<p class="hint">… e altre ${parsed.errors.length - shown.length}.</p>` : ""}`;
+    return;
+  }
+
+  const diff = diffTrades(parsed.trades, getTrades(), parsed.generatedIds);
+  // I probabili doppioni non si importano.
+  const dupIds = new Set(diff.duplicates.map(t => t.id));
+  const toImport = parsed.trades.filter(t => !dupIds.has(t.id));
+  body.innerHTML = head + `
+    <dl class="position-summary">
+      <dt>Operazioni nel file</dt><dd>${parsed.trades.length}</dd>
+      <dt>Nuove</dt><dd>${diff.added.length}</dd>
+      <dt>Modificate</dt><dd>${diff.changed.length}</dd>
+      <dt>Invariate</dt><dd>${diff.unchanged.length}</dd>
+      ${diff.duplicates.length ? `<dt>Probabili doppioni (saltati)</dt><dd>${diff.duplicates.length}</dd>` : ""}
+      <dt>In Wickmark ma non nel file</dt><dd>${diff.missing.length}</dd>
+    </dl>
+    <p class="hint missing-hint"></p>
+    <p class="result import-result" role="status"></p>
+    <div class="row import-actions"></div>`;
+
+  const actions = body.querySelector(".import-actions");
+  const result = body.querySelector(".import-result");
+  const nothingToDo = diff.added.length === 0 && diff.changed.length === 0 && diff.missing.length === 0;
+
+  /**
+   * Applica l'importazione.
+   * @param {boolean} removeMissing  true = elimina anche le operazioni non presenti nel file.
+   */
+  const apply = removeMissing => {
+    const fileIds = new Set(toImport.map(t => t.id));
+    const missingIds = new Set(diff.missing.map(t => t.id));
+    // Tengo le operazioni attuali che il file non sostituisce (tranne quelle
+    // "mancanti", se l'utente ha scelto di eliminarle).
+    const kept = getTrades().filter(t => !fileIds.has(t.id) && !(removeMissing && missingIds.has(t.id)));
+    try {
+      replaceTrades(kept.concat(toImport));
+      sheet.close();
+      // n === 1 ? singolare : plurale (es. "1 nuova", "3 nuove").
+      const word = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+      const parts = [word(diff.added.length, "nuova", "nuove"), word(diff.changed.length, "modificata", "modificate")];
+      if (removeMissing && diff.missing.length) parts.push(word(diff.missing.length, "eliminata", "eliminate"));
+      showToast("Importazione completata: " + parts.join(", "));
+    } catch (err) {
+      result.className = "result error";
+      result.textContent = "✗ " + err.message + " Nulla è stato importato.";
+    }
+  };
+
+  const addButton = (text, cls, handler) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "btn " + cls;
+    b.textContent = text;
+    b.addEventListener("click", handler);
+    actions.appendChild(b);
+  };
+
+  if (nothingToDo) {
+    body.querySelector(".missing-hint").textContent = "Il file coincide con i dati attuali: non c'è nulla da importare.";
+    addButton("Chiudi", "", () => sheet.close());
+  } else if (diff.missing.length > 0) {
+    const one = diff.missing.length === 1;
+    body.querySelector(".missing-hint").textContent = (one
+      ? "1 operazione presente in Wickmark non è nel file. Puoi eliminarla"
+      : `${diff.missing.length} operazioni presenti in Wickmark non sono nel file. Puoi eliminarle`) +
+      " (il file diventa l'elenco completo) oppure " + (one ? "tenerla" : "tenerle") +
+      " e importare solo nuove e modificate.";
+    addButton(one ? "Importa e tienila" : "Importa e tienile", "btn-primary", () => apply(false));
+    addButton(one ? "Importa ed eliminala" : `Importa ed elimina le ${diff.missing.length}`, "btn-danger", () => {
+      if (confirm(one ? "Eliminare l'operazione non presente nel file?"
+        : `Eliminare ${diff.missing.length} operazioni non presenti nel file?`)) apply(true);
+    });
+  } else {
+    addButton("Importa", "btn-primary", () => apply(false));
+  }
 }
 
 /**

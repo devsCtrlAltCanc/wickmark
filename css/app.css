@@ -420,3 +420,11 @@ select, input[type="date"], input[type="time"] {
 .trade-main { font-variant-numeric: tabular-nums; text-align: right; }
 .trade-date, .trade-extra { font-size: 12px; color: var(--text-dim); }
 .trade-extra { text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------------------------------------------------------------- import/export Excel */
+.backup-links { margin: 10px 0 0; font-size: 12px; color: var(--text-dim); }
+.backup-links .link-btn { margin-left: 2px; }
+.backup-links label.link-btn { cursor: pointer; }
+.error-title { color: var(--down); margin: 8px 0; }
+.import-errors { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.6; color: var(--text); }
+.import-actions { margin-top: 12px; }

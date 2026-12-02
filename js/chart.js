@@ -12,8 +12,8 @@
  *    - orari mostrati nell'ora del dispositivo (vedi toDisplayTime).
  *  Disegna anche ciò che riguarda le operazioni (calcolato da ui-chart.js):
  *    - i MARKER: freccia verde sotto la candela per gli acquisti, rossa sopra
- *      per le vendite, con testo "B 5 @ 212,40", più un pallino al prezzo
- *      esatto di ogni operazione (dentro la candela);
+ *      per le vendite, più un pallino al prezzo esatto di ogni operazione
+ *      (dentro la candela). Il dettaglio si vede toccando la candela;
  *    - la LINEA DEL PMC: orizzontale tratteggiata con l'etichetta "PMC";
  *    - il PMC STORICO (facoltativo): linea a gradini con il PMC nel tempo,
  *      azzurra con un'ombra sfumata sotto, per distinguerla dalla linea PMC.
