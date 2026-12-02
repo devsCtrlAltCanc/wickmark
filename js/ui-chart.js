@@ -259,7 +259,7 @@ export function renderChartView(root, params) {
     load();
   } else {
     updateTfButtons();
-    showMessage("Tocca “Cerca” in alto per scegliere un simbolo,\noppure aprilo dalla watchlist.");
+    showMessage("Per aprire un simbolo: “Cerca” in alto,\noppure la watchlist.");
   }
 
   /**
@@ -524,7 +524,7 @@ export function renderChartView(root, params) {
       elWarning.hidden = false;
       elWarning.textContent = `⚠ ${outside} ${outside === 1 ? "transazione è precedente" : "transazioni sono precedenti"} ` +
         `alla prima candela e non ${outside === 1 ? "compare" : "compaiono"} sul grafico` +
-        (lastData.gapFill ? "." : ": scegli uno storico integrativo dal pulsante ⋯.");
+        (lastData.gapFill ? "." : ": si può scegliere uno storico integrativo dal pulsante ⋯.");
     }
   }
 
@@ -577,7 +577,7 @@ export function renderChartView(root, params) {
       a.href = "#";
       a.dataset.open = "settings"; // app.js apre il pannello delle impostazioni
       a.className = "btn";
-      a.textContent = "Apri le impostazioni";
+      a.textContent = "Impostazioni";
       elMessage.appendChild(document.createElement("br"));
       elMessage.appendChild(a);
     }

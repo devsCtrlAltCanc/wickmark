@@ -84,10 +84,9 @@ export function openSettings() {
             <li>Nome: es. "Wickmark telefono". Scadenza: a piacere (es. 1 anno).</li>
             <li><b>Repository access</b> → <b>Only select repositories</b> → solo il repository dei dati.</li>
             <li><b>Permissions</b> → <b>Repository permissions</b> → <b>Contents</b>: <b>Read and write</b>.</li>
-            <li><b>Generate token</b>, copia il token (inizia con <code>github_pat_</code>) e incollalo qui.</li>
+            <li><b>Generate token</b>, poi copiare il token (inizia con <code>github_pat_</code>) e incollarlo qui.</li>
           </ol>
-          <p>Il token resta solo su questo dispositivo. Conviene crearne uno per dispositivo:
-             se ne perdi uno, lo revochi senza toccare gli altri.</p>
+          <p>Il token resta solo su questo dispositivo.</p>
         </details>
         <div class="row row-top btn-pair">
           <button type="submit" class="btn btn-primary">Verifica e collega</button>
@@ -309,7 +308,7 @@ function openImportPreview(fileName, sheetName, parsed) {
     const shown = parsed.errors.slice(0, 30);
     body.innerHTML = head + `
       <p class="error-title">✗ ${parsed.errors.length} ${parsed.errors.length === 1 ? "riga non valida" : "righe non valide"}:
-         correggi il file e riprova. Nulla è stato importato.</p>
+         correggere il file e ripetere l'importazione. Nulla è stato importato.</p>
       <ul class="import-errors">${shown.map(e => `<li>${escapeHtml(e)}</li>`).join("")}</ul>
       ${parsed.errors.length > shown.length ? `<p class="hint">… e altre ${parsed.errors.length - shown.length}.</p>` : ""}`;
     return;
@@ -375,12 +374,11 @@ function openImportPreview(fileName, sheetName, parsed) {
   } else if (diff.missing.length > 0) {
     const one = diff.missing.length === 1;
     body.querySelector(".missing-hint").textContent = (one
-      ? "1 transazione presente in Wickmark non è nel file. Puoi eliminarla"
-      : `${diff.missing.length} transazioni presenti in Wickmark non sono nel file. Puoi eliminarle`) +
-      " (il file diventa l'elenco completo) oppure " + (one ? "tenerla" : "tenerle") +
-      " e importare solo nuove e modificate.";
-    addButton(one ? "Importa e tienila" : "Importa e tienile", "btn-primary", () => apply(false));
-    addButton(one ? "Importa ed eliminala" : `Importa ed elimina le ${diff.missing.length}`, "btn-danger", () => {
+      ? "1 transazione presente in Wickmark non è nel file: si può eliminare"
+      : `${diff.missing.length} transazioni presenti in Wickmark non sono nel file: si possono eliminare`) +
+      " (il file diventa l'elenco completo) oppure mantenere, importando solo nuove e modificate.";
+    addButton("Importa e mantieni", "btn-primary", () => apply(false));
+    addButton(one ? "Importa ed elimina" : `Importa ed elimina (${diff.missing.length})`, "btn-danger", () => {
       if (confirm(one ? "Eliminare la transazione non presente nel file?"
         : `Eliminare ${diff.missing.length} transazioni non presenti nel file?`)) apply(true);
     });
@@ -420,16 +418,16 @@ function setupAppCard(root) {
   const refresh = () => {
     row.hidden = true;
     if (isStandalone()) {
-      line.textContent = "✓ Stai usando l'app installata.";
+      line.textContent = "✓ Wickmark è aperta come app installata.";
     } else if (canPromptInstall()) {
-      line.textContent = "Puoi installare Wickmark come app: finestra propria, icona, avvio veloce, funziona anche offline.";
+      line.textContent = "Wickmark si può installare come app: finestra propria, icona, avvio veloce, funzionamento anche offline.";
       row.hidden = false;
     } else if (isIOS()) {
-      line.innerHTML = "Su iPhone/iPad: in Safari tocca <b>Condividi</b> (il quadrato con la freccia) → " +
+      line.innerHTML = "Su iPhone/iPad: in Safari, <b>Condividi</b> (il quadrato con la freccia) → " +
         "<b>Aggiungi alla schermata Home</b>.";
     } else {
-      line.innerHTML = "Per installarla usa il menù del browser: <b>Installa Wickmark</b> (Chrome, Edge) " +
-        "oppure <b>Aggiungi a schermata Home</b> (Android). Se l'hai già installata, aprila dalla sua icona.";
+      line.innerHTML = "Installazione dal menù del browser: <b>Installa Wickmark</b> (Chrome, Edge) " +
+        "oppure <b>Aggiungi a schermata Home</b> (Android). Se è già installata, si apre dalla sua icona.";
     }
   };
   refresh();
@@ -529,7 +527,7 @@ function setupGithubCard(root) {
       token: f.token.value.trim() || (getConfig().github || {}).token || "",
     };
     if (!cfg.owner || !cfg.repo || !cfg.token) {
-      showResult(result, "Compila utente, repository e token.", false);
+      showResult(result, "Utente, repository e token sono obbligatori.", false);
       return;
     }
     choice.hidden = true;
@@ -551,7 +549,7 @@ function setupGithubCard(root) {
     showResult(result, "", null);
     choice.hidden = false;
     choice.innerHTML = `
-      <p class="hint">Il repository e questo dispositivo contengono dati diversi. Quali vuoi tenere?</p>
+      <p class="hint">Il repository e questo dispositivo contengono dati diversi: quali tenere?</p>
       <div class="row btn-pair">
         <button type="button" class="btn use-remote">Quelli del repository<br><small>${r.trades} transazioni · ${r.symbols} strumenti</small></button>
         <button type="button" class="btn use-local">Quelli del dispositivo<br><small>${l.trades} transazioni · ${l.symbols} strumenti</small></button>

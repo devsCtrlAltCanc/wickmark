@@ -133,7 +133,7 @@ export function computePosition(trades, options) {
     } else if (t.side === "sell") {
       if (tQty > qty + EPSILON) {
         throw new PmcError(
-          `Vendita di ${tQty} il ${t.datetime.slice(0, 10)}: in quel momento ne possiedi solo ${roundQty(qty)}.`, t);
+          `Vendita di ${tQty} il ${t.datetime.slice(0, 10)}: in quel momento la quantità posseduta era solo ${roundQty(qty)}.`, t);
       }
       realized += tQty * (price - pmc) - fees;
       qty -= tQty;

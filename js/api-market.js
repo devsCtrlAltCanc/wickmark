@@ -222,7 +222,7 @@ export async function pingWorker(workerUrl) {
 async function callWorker(path, baseUrl) {
   const base = baseUrl || getWorkerUrl();
   if (!base) {
-    throw new MarketError("Indirizzo del Worker non impostato: aprilo dalle impostazioni (⚙).", "no_worker");
+    throw new MarketError("Indirizzo del Worker non impostato: si imposta nelle impostazioni (⚙).", "no_worker");
   }
 
   let response;
@@ -231,7 +231,7 @@ async function callWorker(path, baseUrl) {
   } catch (e) {
     // fetch "lancia" un errore solo se la richiesta non è proprio partita o
     // non è tornata: rete assente, indirizzo sbagliato, CORS rifiutato.
-    throw new MarketError("Worker non raggiungibile. Controlla la connessione e l'indirizzo nelle impostazioni.", "network");
+    throw new MarketError("Worker non raggiungibile: verificare la connessione e l'indirizzo nelle impostazioni.", "network");
   }
 
   let data;

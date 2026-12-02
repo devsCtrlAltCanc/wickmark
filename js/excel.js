@@ -174,12 +174,12 @@ function addOperationsSheet(wb, trades, symbols) {
     // Menù a tendina.
     row.getCell("side").dataValidation = {
       type: "list", allowBlank: true, formulae: ['"Acquisto,Vendita"'],
-      showErrorMessage: true, errorTitle: "Acquisto/Vendita", error: "Scegli Acquisto o Vendita.",
+      showErrorMessage: true, errorTitle: "Acquisto/Vendita", error: "Valori ammessi: Acquisto o Vendita.",
     };
     if (symbolList) {
       row.getCell("symbol").dataValidation = {
         type: "list", allowBlank: true, formulae: [symbolList],
-        showErrorMessage: true, errorTitle: "Strumento", error: "Scegli uno strumento del foglio Strumenti.",
+        showErrorMessage: true, errorTitle: "Strumento", error: "Valori ammessi: gli strumenti del foglio Strumenti.",
       };
     }
     // Colore del tipo di transazione (solo per le righe esportate).
@@ -282,15 +282,15 @@ function addInstructionsSheet(wb) {
     ["Wickmark — file delle transazioni", true],
     [""],
     ["Come si usa", true],
-    ["1. Modifica, aggiungi o cancella righe nel foglio Transazioni, poi in Wickmark: Impostazioni → Transazioni → Importa da Excel."],
+    ["1. Modificare, aggiungere o cancellare righe nel foglio Transazioni, poi in Wickmark: Impostazioni → Transazioni → Importa da Excel."],
     ["2. Prima di applicare, Wickmark mostra un'anteprima: transazioni nuove, modificate, invariate e non presenti nel file."],
-    ["3. Puoi anche incollare dati presi da altri fogli: le colonne si riconoscono per NOME, non per posizione."],
+    ["3. Si possono anche incollare dati presi da altri fogli: le colonne si riconoscono per NOME, non per posizione."],
     [""],
     ["Colonne del foglio Transazioni", true],
-    ["ID — lascialo vuoto per le righe nuove (Wickmark lo genera). Non modificarlo nelle righe esistenti: serve a riconoscerle."],
+    ["ID — vuoto per le righe nuove (lo genera Wickmark); da non modificare nelle righe esistenti, perché serve a riconoscerle."],
     ["Strumento — id della watchlist (es. 1QZ), oppure simbolo Yahoo (1QZ.DE) o ISIN. Menù a tendina dal foglio Strumenti."],
     ["Data — gg/mm/aaaa.   Ora — hh:mm (facoltativa: se vuota vale 12:00)."],
-    ["Acquisto/Vendita — scegli dal menù a tendina."],
+    ["Acquisto/Vendita — valore dal menù a tendina."],
     ["Quantità, Prezzo (per unità), Commissioni (facoltative) — numeri, con la virgola decimale."],
     ["Valuta — facoltativa (se vuota: quella dello strumento).   Nota — testo libero."],
     ["Controvalore — calcolato con una formula, solo da leggere: non viene importato."],

@@ -103,8 +103,8 @@ export function createWatchlistPanel(container, options) {
       rows.innerHTML = `
         <li class="watchlist-empty">
           La watchlist è vuota.<br>
-          Tocca <b>+</b> per cercare un simbolo e aggiungerlo,
-          oppure importa una watchlist dalle <a href="#" data-open="settings">impostazioni</a>.
+          Con <b>+</b> si cerca un simbolo da aggiungere; in alternativa si importa
+          una watchlist dalle <a href="#" data-open="settings">impostazioni</a>.
         </li>`;
       return;
     }
@@ -151,7 +151,7 @@ export function createWatchlistPanel(container, options) {
     // document.hidden = true quando la scheda del browser non è visibile:
     // in quel caso non serve scaricare nulla.
     if (symbols.length === 0 || document.hidden || !getWorkerUrl()) {
-      status.textContent = symbols.length > 0 && !getWorkerUrl() ? "Imposta l'indirizzo del Worker per vedere i prezzi." : "";
+      status.textContent = symbols.length > 0 && !getWorkerUrl() ? "Prezzi non disponibili: indirizzo del Worker non impostato." : "";
       return;
     }
     try {

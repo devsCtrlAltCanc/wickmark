@@ -45,8 +45,8 @@ export function openSymbolSearch(initialQuery) {
     <input type="search" class="search-input" placeholder="Ticker, nome o ISIN"
            autocapitalize="characters" spellcheck="false" aria-label="Cerca simbolo">
     <p class="hint">
-      Per le azioni USA quotate su Xetra cerca il <b>ticker tedesco</b> (es. 1QZ):
-      cercando l'ISIN Yahoo di solito non mostra la quotazione Xetra.
+      Azioni USA quotate su Xetra: conviene cercare il <b>ticker tedesco</b> (es. 1QZ),
+      perché con l'ISIN Yahoo di solito non mostra la quotazione Xetra.
     </p>
     <ul class="search-results"></ul>`;
 

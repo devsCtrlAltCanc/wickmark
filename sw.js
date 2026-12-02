@@ -212,7 +212,7 @@ function offlinePage() {
   return new Response(
     "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'>" +
     "<body style='background:#131722;color:#d1d4dc;font-family:system-ui;padding:24px'>" +
-    "<h1>Wickmark</h1><p>Sei offline e l'app non è ancora stata salvata su questo dispositivo. " +
-    "Riprova quando torna la connessione.</p></body>",
+    "<h1>Wickmark</h1><p>Nessuna connessione, e l'app non è ancora stata salvata su questo dispositivo. " +
+    "Riprovare quando torna la connessione.</p></body>",
     { status: 503, headers: { "Content-Type": "text/html; charset=utf-8" } });
 }

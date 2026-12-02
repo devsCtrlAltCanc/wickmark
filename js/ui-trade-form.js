@@ -55,7 +55,7 @@ export function openTradeForm(options) {
   const entry = findById(editing ? editing.symbol : opts.symbolId);
   const pending = !entry && opts.pendingSymbol ? opts.pendingSymbol : null;
   if (!entry && !pending) {
-    showToast("Apri prima uno strumento dalla watchlist.");
+    showToast("Prima occorre aprire uno strumento dalla watchlist.");
     return;
   }
   const symbolLabel = entry ? entry.id : pending.symbol;
@@ -274,9 +274,9 @@ export function openTradeForm(options) {
     const qty = parseDecimal(f.qty.value);
     const price = parseDecimal(f.price.value);
     const fees = f.fees.value.trim() === "" ? 0 : parseDecimal(f.fees.value);
-    if (!f.date.value) return { error: "Inserisci la data." };
-    if (!(qty > 0)) return { error: "Inserisci una quantità maggiore di zero." };
-    if (!(price > 0)) return { error: "Inserisci un prezzo maggiore di zero." };
+    if (!f.date.value) return { error: "Data mancante." };
+    if (!(qty > 0)) return { error: "La quantità deve essere maggiore di zero." };
+    if (!(price > 0)) return { error: "Il prezzo deve essere maggiore di zero." };
     if (!(fees >= 0)) return { error: "Commissioni non valide." };
 
     // Data e ora locali → ISO con fuso orario. Senza ora: le 12:00 (§6.2).
