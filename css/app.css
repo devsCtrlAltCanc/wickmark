@@ -314,6 +314,8 @@ body[data-view="chart"] .tab-chart { color: var(--accent); }
    rimetterebbe display: flex perché scritta più avanti nel file. */
 .row.btn-pair { display: grid; grid-template-columns: 1fr 1fr; }
 .btn-pair .btn { width: 100%; text-align: center; }
+/* Pulsante largo quanto il riquadro (es. "Verifica e salva", allineato alla casella sopra) */
+.btn-block { flex: 1 1 auto; width: 100%; }
 .card {
   background: var(--bg-raised); border: 1px solid var(--border); border-radius: var(--radius);
   padding: 16px; margin-bottom: 16px;

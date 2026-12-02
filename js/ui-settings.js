@@ -56,7 +56,7 @@ export function openSettings() {
         <input id="worker-url" name="workerUrl" type="url" inputmode="url" spellcheck="false"
                placeholder="https://wickmark-proxy.<sottodominio>.workers.dev">
         <div class="row row-top">
-          <button type="submit" class="btn btn-primary">Verifica e salva</button>
+          <button type="submit" class="btn btn-primary btn-block">Verifica e salva</button>
         </div>
         <p class="result worker-result" role="status"></p>
       </form>
