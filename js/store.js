@@ -23,8 +23,10 @@
  *
  *  "symbol" è l'id dello strumento nella watchlist (symbols[].id).
  *
- *  Per ora i dati stanno solo nel localStorage di questo dispositivo. Alla
- *  milestone 5 verranno sincronizzati con il repo privato wickmark-data su GitHub.
+ *  I dati stanno nel localStorage del dispositivo (così l'app funziona anche
+ *  senza rete) e, se configurata, vengono sincronizzati con il repository
+ *  privato su GitHub: ogni modifica viene anche registrata nella coda di
+ *  sync-queue.js (recordChange) e poi inviata da sync.js.
  *
  *  AVVISARE GLI ALTRI MODULI DEI CAMBIAMENTI
  *  -----------------------------------------
@@ -38,6 +40,7 @@
 
 import { computePosition } from "./pmc.js";
 import { getConfig } from "./config.js";
+import { recordChange } from "./sync-queue.js";
 
 /** Chiave del localStorage che contiene symbols.json. */
 const SYMBOLS_KEY = "wickmark.symbols";
@@ -145,6 +148,7 @@ export function addSymbol(entry) {
   };
   doc.symbols.push(saved);
   writeDoc(doc);
+  recordChange("watchlist", { kind: "add", entry: saved });
   return saved;
 }
 
@@ -162,6 +166,7 @@ export function updateSymbol(id, changes) {
   if (index < 0) return null;
   doc.symbols[index] = { ...doc.symbols[index], ...changes, id: id };
   writeDoc(doc);
+  recordChange("watchlist", { kind: "update", id: id, changes: changes });
   return doc.symbols[index];
 }
 
@@ -177,6 +182,7 @@ export function removeSymbol(id) {
   const doc = readDoc();
   doc.symbols = doc.symbols.filter(s => s.id !== id);
   writeDoc(doc);
+  recordChange("watchlist", { kind: "remove", id: id });
 }
 
 /**
@@ -196,6 +202,7 @@ export function moveSymbol(id, delta) {
   const [item] = doc.symbols.splice(from, 1);
   doc.symbols.splice(to, 0, item);
   writeDoc(doc);
+  recordChange("watchlist", { kind: "move", id: id, delta: delta });
 }
 
 /**
@@ -251,6 +258,7 @@ export function importSymbolsJson(text) {
     }
   }
   writeDoc({ version: doc.version || 1, symbols: doc.symbols });
+  recordChange("watchlist", { kind: "replaceAll", symbols: doc.symbols });
   return doc.symbols.length;
 }
 
@@ -347,6 +355,7 @@ export function saveTrade(trade) {
     doc.trades.push(saved);
   }
   writeTradesDoc(doc);
+  recordChange("trades", { kind: "upsert", trade: saved, isNew: index < 0 });
   return saved;
 }
 
@@ -366,6 +375,7 @@ export function deleteTrade(id) {
   computePosition(remaining.filter(t => t.symbol === trade.symbol), { includeFees: getConfig().includeFees !== false });
   doc.trades = remaining;
   writeTradesDoc(doc);
+  recordChange("trades", { kind: "delete", id: id, trade: trade });
 }
 
 /**
@@ -421,6 +431,7 @@ export function importTradesJson(text) {
     }
   }
   writeTradesDoc({ version: doc.version || 1, trades: doc.trades });
+  recordChange("trades", { kind: "replaceAll", trades: doc.trades });
   return doc.trades.length;
 }
 
@@ -457,4 +468,36 @@ export function replaceTrades(trades) {
     }
   }
   writeTradesDoc({ version: 1, trades: trades });
+  recordChange("trades", { kind: "replaceAll", trades: trades });
+}
+
+// ===========================================================================
+//  ACCESSO PER LA SINCRONIZZAZIONE (usato solo da sync.js)
+// ===========================================================================
+
+/**
+ * Documento locale completo di un file sincronizzato.
+ *
+ * @param {"trades"|"watchlist"} file
+ * @returns {object} { version, trades } oppure { version, symbols }.
+ */
+export function getLocalDoc(file) {
+  return structuredClone(file === "trades" ? readTradesDoc() : readDoc());
+}
+
+/**
+ * Sostituisce la copia locale con quella arrivata da GitHub, SENZA
+ * registrare una modifica da inviare (altrimenti la rimanderemmo indietro).
+ * Lancia comunque l'evento di modifica, così grafico e watchlist si aggiornano.
+ *
+ * @param {"trades"|"watchlist"} file
+ * @param {object}               doc
+ * @returns {void}
+ */
+export function setLocalDocFromSync(file, doc) {
+  if (file === "trades") {
+    writeTradesDoc({ version: doc.version || 1, trades: Array.isArray(doc.trades) ? doc.trades : [] });
+  } else {
+    writeDoc({ version: doc.version || 1, symbols: Array.isArray(doc.symbols) ? doc.symbols : [] });
+  }
 }

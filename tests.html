@@ -13,6 +13,7 @@
   - js/pmc.js: calcolo del prezzo medio di carico (§6.3 del brief).
   - js/format.js: lettura dei numeri scritti dall'utente ("212,40").
   - js/excel-format.js: regole del file Excel (colonne, date, doppioni).
+  - js/sync-ops.js e js/api-github.js: coda delle modifiche per GitHub, base64 UTF-8.
 
   Non serve nessun framework di test: test() e assertEqual() sono definiti qui
   sotto, in poche righe. Paragone C#: è un mini-NUnit fatto a mano.
@@ -40,6 +41,8 @@
     import { computePosition, previewTrade, PmcError } from "./js/pmc.js";
     import { parseDecimal, toLocalIso } from "./js/format.js";
     import { mapHeaders, parseSide, parseDateCell, parseTimeCell, rowsToTrades, diffTrades } from "./js/excel-format.js";
+    import { applyOps, commitMessage, emptyDoc } from "./js/sync-ops.js";
+    import { utf8ToBase64, base64ToUtf8 } from "./js/api-github.js";
 
     // ------------------------------------------------------------------
     //  Mini "framework" di test
@@ -475,6 +478,71 @@
       const d = diffTrades(file, current, new Set(["g1", "g2"]));
       assertEqual([d.unchanged, d.changed, d.duplicates, d.added, d.missing].map(x => x.map(t => t.id)),
         [["a"], ["b"], ["g1"], ["g2"], ["d"]], "classificazione");
+    });
+
+    // ------------------------------------------------------------------
+    //  Test di sync-ops.js e api-github.js (sincronizzazione)
+    // ------------------------------------------------------------------
+    section("sync-ops.js — modifiche in coda riapplicate sulla versione di GitHub");
+
+    const tr = (id, qty) => ({ id: id, symbol: "1QZ", side: "buy", datetime: "2026-11-20T12:00:00+01:00", qty: qty, price: 100, fees: 0 });
+
+    test("Le modifiche locali si sommano a quelle fatte da un altro dispositivo", () => {
+      // Su GitHub un altro dispositivo ha aggiunto "b"; qui abbiamo aggiunto "c" ed eliminato "a".
+      const remote = { version: 1, trades: [tr("a", 1), tr("b", 2)] };
+      const ops = [{ kind: "upsert", trade: tr("c", 3), isNew: true }, { kind: "delete", id: "a", trade: tr("a", 1) }];
+      const merged = applyOps("trades", remote, ops);
+      assertEqual(merged.trades.map(t => t.id), ["b", "c"], "risultato");
+      assertEqual(remote.trades.length, 2, "il documento di partenza non cambia");
+    });
+
+    test("Modifica di una transazione esistente: sostituita, non duplicata", () => {
+      const merged = applyOps("trades", { version: 1, trades: [tr("a", 1)] }, [{ kind: "upsert", trade: tr("a", 5) }]);
+      assertEqual(merged.trades.map(t => t.qty), [5], "quantità");
+    });
+
+    test("Eliminare una transazione già eliminata altrove non dà errore", () => {
+      const merged = applyOps("trades", { version: 1, trades: [] }, [{ kind: "delete", id: "x" }]);
+      assertEqual(merged.trades, [], "elenco");
+    });
+
+    test("File non ancora creato su GitHub: si parte dal documento vuoto", () => {
+      assertEqual(applyOps("trades", null, [{ kind: "replaceAll", trades: [tr("a", 1)] }]).trades.length, 1, "transazioni");
+      assertEqual(emptyDoc("watchlist"), { version: 1, symbols: [] }, "watchlist vuota");
+    });
+
+    test("Watchlist: aggiungi (senza doppioni), modifica, sposta, togli", () => {
+      const remote = { version: 1, symbols: [{ id: "A", yahoo: "A.DE" }, { id: "B", yahoo: "B.DE" }] };
+      const merged = applyOps("watchlist", remote, [
+        { kind: "add", entry: { id: "C", yahoo: "C.DE" } },
+        { kind: "add", entry: { id: "A", yahoo: "A.DE" } },         // già presente: ignorato
+        { kind: "update", id: "B", changes: { gapFill: { yahoo: "X", fx: null } } },
+        { kind: "move", id: "C", delta: -1 },
+        { kind: "remove", id: "A" },
+      ]);
+      assertEqual(merged.symbols.map(x => x.id), ["C", "B"], "ordine");
+      assertEqual(merged.symbols[1].gapFill.yahoo, "X", "modifica");
+    });
+
+    test("Messaggi di commit (§7.4)", () => {
+      const t = { id: "a", symbol: "1QZ", side: "buy", qty: 5, price: 212.4 };
+      assertEqual(commitMessage("trades", [{ kind: "upsert", trade: t, isNew: true }]), "add buy 1QZ 5@212.4", "aggiunta");
+      assertEqual(commitMessage("trades", [{ kind: "delete", id: "a", trade: t }, { kind: "upsert", trade: t }]),
+        "delete buy 1QZ 5@212.4 (+1 altre)", "più modifiche");
+      assertEqual(commitMessage("watchlist", [{ kind: "add", entry: { id: "SAP" } }]), "watchlist: add SAP", "watchlist");
+    });
+
+    section("api-github.js — base64 UTF-8");
+
+    test("Accenti, € ed emoji: andata e ritorno identici", () => {
+      const text = 'Nota: "più" caro, 1.234,50 € — ok ✓ 🚀';
+      assertEqual(base64ToUtf8(utf8ToBase64(text)), text, "testo");
+    });
+
+    test("Il base64 di GitHub con gli 'a capo' si legge lo stesso", () => {
+      const b64 = utf8ToBase64("àèìòù".repeat(30));
+      const withNewlines = b64.replace(/(.{60})/g, "$1\n");
+      assertEqual(base64ToUtf8(withNewlines), "àèìòù".repeat(30), "testo");
     });
 
     // ------------------------------------------------------------------

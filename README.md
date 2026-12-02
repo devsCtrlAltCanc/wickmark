@@ -24,6 +24,10 @@ Progetto in sviluppo. Le istruzioni complete di installazione arriveranno in `do
 | `js/pmc.js` | calcolo del PMC (costo medio ponderato), modulo puro e testato |
 | `js/ui-trade-form.js` | form delle transazioni (nuova, modifica, elimina) ed elenco per strumento |
 | `js/excel.js` | esportazione e importazione delle transazioni in Excel (libreria ExcelJS, caricata solo quando serve) |
+| `js/sync.js` | sincronizzazione con il repository privato dei dati su GitHub (invio, download, conflitti) |
+| `js/sync-queue.js` | coda delle modifiche in attesa e stato della sincronizzazione |
+| `js/sync-ops.js` | modifiche in coda e come riapplicarle sulla versione di GitHub, modulo puro e testato |
+| `js/api-github.js` | lettura/scrittura dei file nel repository dati (GitHub Contents API) |
 | `js/excel-format.js` | regole del formato Excel di Wickmark (colonne per nome, date, doppioni), modulo puro e testato |
 | `js/chart.js` | disegno del grafico con Lightweight Charts |
 | `js/api-market.js` | chiamate al Worker (dati di mercato) |
@@ -49,6 +53,10 @@ Al primo avvio vai in **Impostazioni** (⚙) e inserisci l'indirizzo del Worker.
 
 Per caricare la watchlist: **Impostazioni → Importa watchlist** (il file `watchlist.json` con i
 propri strumenti non sta nel repo pubblico: è escluso da `.gitignore`).
+
+Sincronizzazione fra dispositivi: **Impostazioni → Sincronizzazione** (utente GitHub, repository
+dei dati, token fine-grained con permesso *Contents: Read and write* solo su quel repository).
+Nel repository i dati stanno in `trades.json` e `watchlist.json`; ogni modifica è un commit.
 
 Indirizzi utili:
 - `#/watchlist` — watchlist (sul PC è già a destra del grafico)

@@ -37,6 +37,9 @@
 import { renderChartView } from "./ui-chart.js";
 import { renderWatchlistView } from "./ui-watchlist.js";
 import { openSettings } from "./ui-settings.js";
+import { startSync, syncNow, readSyncState, isSyncConfigured, pendingCount } from "./sync.js";
+import { SYNC_STATUS_CHANGED } from "./sync-queue.js";
+import { showToast } from "./ui-sheet.js";
 
 /**
  * Tabella delle viste: percorso → funzione che la disegna.
@@ -132,3 +135,49 @@ document.addEventListener("click", event => {
 // Ridisegno quando cambia l'hash, e una prima volta all'avvio.
 window.addEventListener("hashchange", route);
 route();
+
+// ---------------------------------------------------------------------------
+//  Sincronizzazione con GitHub: icona nella barra in alto + avvio
+// ---------------------------------------------------------------------------
+const syncBtn = document.querySelector(".sync-btn");
+
+/**
+ * Aggiorna l'icona della nuvola secondo lo stato della sincronizzazione.
+ * Il colore del pallino lo decide il CSS in base a data-state.
+ *
+ * @returns {void}
+ */
+function updateSyncButton() {
+  syncBtn.hidden = !isSyncConfigured();
+  if (syncBtn.hidden) return;
+  const st = readSyncState();
+  const n = pendingCount(st);
+  syncBtn.dataset.state = st.status;
+  const titles = {
+    ok: "Sincronizzato con GitHub",
+    syncing: "Sincronizzazione in corso…",
+    pending: `${n} modifiche in attesa di invio`,
+    offline: `Senza rete: ${n} modifiche in attesa`,
+    error: "Errore di sincronizzazione: " + st.message,
+  };
+  syncBtn.title = titles[st.status] || "Sincronizzazione";
+  syncBtn.setAttribute("aria-label", syncBtn.title);
+}
+
+// Tocco sulla nuvola: sincronizza subito e mostra l'esito; in caso di errore
+// apre le impostazioni (riquadro Sincronizzazione) per i dettagli.
+syncBtn.addEventListener("click", async () => {
+  await syncNow();
+  const st = readSyncState();
+  if (st.status === "error") {
+    openSettings();
+  } else if (st.status === "offline") {
+    showToast("Senza rete: le modifiche verranno inviate appena possibile.");
+  } else {
+    showToast("Sincronizzato con GitHub");
+  }
+});
+
+window.addEventListener(SYNC_STATUS_CHANGED, updateSyncButton);
+updateSyncButton();
+startSync();

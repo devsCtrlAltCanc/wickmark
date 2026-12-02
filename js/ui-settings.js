@@ -35,7 +35,12 @@ import {
 import { openSheet, showToast } from "./ui-sheet.js";
 import { exportExcel, readExcel } from "./excel.js";
 import { rowsToTrades, diffTrades } from "./excel-format.js";
-import { escapeHtml } from "./format.js";
+import { escapeHtml, formatDateTime } from "./format.js";
+import {
+  inspectRepository, linkRepository, unlinkRepository, discardLocalChanges,
+  readSyncState, isSyncConfigured, pendingCount,
+} from "./sync.js";
+import { SYNC_STATUS_CHANGED } from "./sync-queue.js";
 
 /**
  * Apre il pannello delle impostazioni sopra la schermata corrente.
@@ -59,6 +64,39 @@ export function openSettings() {
           <button type="submit" class="btn btn-primary btn-block">Verifica e salva</button>
         </div>
         <p class="result worker-result" role="status"></p>
+      </form>
+
+      <form class="card github-form" autocomplete="off">
+        <h2>Sincronizzazione</h2>
+        <p class="sync-line"></p>
+        <label for="gh-owner">Utente GitHub</label>
+        <input id="gh-owner" name="owner" type="text" spellcheck="false" autocapitalize="off">
+        <label for="gh-repo">Repository dei dati</label>
+        <input id="gh-repo" name="repo" type="text" spellcheck="false" autocapitalize="off">
+        <label for="gh-token">Token</label>
+        <input id="gh-token" name="token" type="password" spellcheck="false" autocomplete="off">
+        <details class="help">
+          <summary>Come creare il token</summary>
+          <ol>
+            <li>Su github.com: foto del profilo → <b>Settings</b> → <b>Developer settings</b> →
+                <b>Personal access tokens</b> → <b>Fine-grained tokens</b> → <b>Generate new token</b>.</li>
+            <li>Nome: es. "Wickmark telefono". Scadenza: a piacere (es. 1 anno).</li>
+            <li><b>Repository access</b> → <b>Only select repositories</b> → solo il repository dei dati.</li>
+            <li><b>Permissions</b> → <b>Repository permissions</b> → <b>Contents</b>: <b>Read and write</b>.</li>
+            <li><b>Generate token</b>, copia il token (inizia con <code>github_pat_</code>) e incollalo qui.</li>
+          </ol>
+          <p>Il token resta solo su questo dispositivo. Conviene crearne uno per dispositivo:
+             se ne perdi uno, lo revochi senza toccare gli altri.</p>
+        </details>
+        <div class="row row-top btn-pair">
+          <button type="submit" class="btn btn-primary">Verifica e collega</button>
+          <button type="button" class="btn unlink-btn">Scollega</button>
+        </div>
+        <div class="choice" hidden></div>
+        <div class="row row-top discard-row" hidden>
+          <button type="button" class="btn btn-danger btn-block discard-btn">Scarta le modifiche locali e ricarica</button>
+        </div>
+        <p class="result github-result" role="status"></p>
       </form>
 
       <div class="card">
@@ -119,6 +157,9 @@ export function openSettings() {
       }
     },
   });
+
+  // --- Sincronizzazione con GitHub ---------------------------------------------
+  setupGithubCard(root);
 
   // --- Worker -----------------------------------------------------------------
   const form = root.querySelector(".settings-form");
@@ -355,7 +396,154 @@ function downloadText(fileName, text) {
 }
 
 /**
- * Mostra l'esito di una transazione, colorato.
+ * Collega il riquadro "Sincronizzazione": campi, verifica e collegamento,
+ * scelta dei dati da tenere, scollegamento, stato.
+ *
+ * @param {HTMLElement} root  Contenuto del pannello delle impostazioni.
+ * @returns {void}
+ */
+function setupGithubCard(root) {
+  const form = root.querySelector(".github-form");
+  const f = form.elements;
+  const line = form.querySelector(".sync-line");
+  const result = form.querySelector(".github-result");
+  const choice = form.querySelector(".choice");
+  const discardRow = form.querySelector(".discard-row");
+  const unlinkBtn = form.querySelector(".unlink-btn");
+  const gh = getConfig().github || {};
+
+  f.owner.value = gh.owner || "";
+  f.repo.value = gh.repo || "wickmark-data";
+  // Il token salvato non viene mai rimostrato: se il campo resta vuoto si
+  // continua a usare quello salvato.
+  f.token.placeholder = gh.token ? "•••••••• salvato" : "github_pat_…";
+
+  /** Aggiorna la riga di stato e i pulsanti. @returns {void} */
+  const refresh = () => {
+    const linked = isSyncConfigured();
+    const st = readSyncState();
+    const g = getConfig().github || {};
+    unlinkBtn.disabled = !linked;
+    discardRow.hidden = !(linked && st.status === "error" && pendingCount(st) > 0);
+    if (!linked) {
+      line.textContent = "Non collegato: i dati restano solo su questo dispositivo.";
+      line.className = "sync-line";
+      return;
+    }
+    const where = `${g.owner}/${g.repo}`;
+    const when = st.lastSync ? ` · ultima sincronizzazione ${formatDateTime(Math.floor(st.lastSync / 1000))}` : "";
+    const texts = {
+      ok: `✓ Collegato a ${where}${when}`,
+      syncing: `Sincronizzazione in corso con ${where}…`,
+      pending: `Collegato a ${where} · ${pendingCount(st)} modifiche in attesa di invio`,
+      offline: `Collegato a ${where} · senza rete: ${pendingCount(st)} modifiche in attesa`,
+      error: `✗ ${st.message}`,
+    };
+    line.textContent = texts[st.status] || `Collegato a ${where}`;
+    line.className = "sync-line " + (st.status === "error" ? "error" : st.status === "ok" ? "ok" : "");
+  };
+  refresh();
+  window.addEventListener(SYNC_STATUS_CHANGED, refresh);
+  // (il pannello viene ricreato a ogni apertura: l'ascoltatore in più è innocuo,
+  //  ma lo tolgo quando il pannello sparisce dalla pagina)
+  const observer = new MutationObserver(() => {
+    if (!document.body.contains(form)) {
+      window.removeEventListener(SYNC_STATUS_CHANGED, refresh);
+      observer.disconnect();
+    }
+  });
+  observer.observe(document.body, { childList: true });
+
+  /**
+   * Collega con la modalità scelta e mostra l'esito.
+   * @param {object} cfg
+   * @param {"remote"|"local"} mode
+   * @param {object} inspected
+   */
+  const doLink = async (cfg, mode, inspected) => {
+    choice.hidden = true;
+    showResult(result, "Collegamento e prima sincronizzazione…", null);
+    await linkRepository(cfg, mode, inspected);
+    f.token.value = "";
+    f.token.placeholder = "•••••••• salvato";
+    const st = readSyncState();
+    if (st.status === "ok") {
+      showResult(result, "✓ Collegato e sincronizzato.", true);
+    } else {
+      showResult(result, "✗ " + (st.message || "Sincronizzazione non riuscita."), false);
+    }
+    refresh();
+  };
+
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    const cfg = {
+      owner: f.owner.value.trim(),
+      repo: f.repo.value.trim(),
+      token: f.token.value.trim() || (getConfig().github || {}).token || "",
+    };
+    if (!cfg.owner || !cfg.repo || !cfg.token) {
+      showResult(result, "Compila utente, repository e token.", false);
+      return;
+    }
+    choice.hidden = true;
+    showResult(result, "Verifica in corso…", null);
+    let inspected;
+    try {
+      inspected = await inspectRepository(cfg);
+    } catch (err) {
+      showResult(result, "✗ " + err.message + " Niente è stato collegato.", false);
+      return;
+    }
+    if (inspected.suggestion !== "ask") {
+      await doLink(cfg, inspected.suggestion, inspected);
+      return;
+    }
+    // Dati diversi sia nel repository sia sul dispositivo: decide l'utente.
+    const r = inspected.remoteCount;
+    const l = inspected.localCount;
+    showResult(result, "", null);
+    choice.hidden = false;
+    choice.innerHTML = `
+      <p class="hint">Il repository e questo dispositivo contengono dati diversi. Quali vuoi tenere?</p>
+      <div class="row btn-pair">
+        <button type="button" class="btn use-remote">Quelli del repository<br><small>${r.trades} transazioni · ${r.symbols} strumenti</small></button>
+        <button type="button" class="btn use-local">Quelli del dispositivo<br><small>${l.trades} transazioni · ${l.symbols} strumenti</small></button>
+      </div>
+      <p class="hint">Quelli scartati dal repository restano comunque nello storico dei commit di GitHub.</p>`;
+    choice.querySelector(".use-remote").addEventListener("click", () => {
+      if (confirm("I dati di questo dispositivo verranno sostituiti da quelli del repository. Continuare?")) {
+        doLink(cfg, "remote", inspected);
+      }
+    });
+    choice.querySelector(".use-local").addEventListener("click", () => {
+      if (confirm("I dati del repository verranno sostituiti da quelli di questo dispositivo. Continuare?")) {
+        doLink(cfg, "local", inspected);
+      }
+    });
+  });
+
+  unlinkBtn.addEventListener("click", () => {
+    if (!confirm("Scollegare il repository? I dati restano su questo dispositivo; il token viene cancellato.")) return;
+    unlinkRepository();
+    f.token.placeholder = "github_pat_…";
+    choice.hidden = true;
+    showResult(result, "Scollegato.", null);
+    refresh();
+  });
+
+  form.querySelector(".discard-btn").addEventListener("click", async () => {
+    if (!confirm("Le modifiche fatte su questo dispositivo e non ancora inviate andranno perse. Continuare?")) return;
+    showResult(result, "Ricarico i dati dal repository…", null);
+    await discardLocalChanges();
+    const st = readSyncState();
+    showResult(result, st.status === "ok" ? "✓ Dati ricaricati dal repository." : "✗ " + st.message, st.status === "ok");
+    refresh();
+  });
+}
+
+/**
+ * Mostra l'esito di un'azione (verifica, import, export), colorato.
  *
  * @param {HTMLElement}  el    Paragrafo dove scrivere.
  * @param {string}       text  Messaggio.

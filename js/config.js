@@ -45,6 +45,9 @@ const DEFAULTS = {
   sideHidden: false,    // PC: true = watchlist a destra del grafico nascosta
   includeFees: true,    // true = commissioni incluse nel PMC (§6.3)
   showPmcHistory: false, // true = mostra la linea a gradini del PMC storico
+  // Sincronizzazione con GitHub (milestone 5). Il token resta SOLO qui, nel
+  // localStorage di questo dispositivo: non va mai nel codice né nei log.
+  github: { owner: "", repo: "wickmark-data", token: "" },
 };
 
 /**
