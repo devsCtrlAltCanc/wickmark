@@ -308,6 +308,12 @@ body[data-view="chart"] .tab-chart { color: var(--accent); }
 .settings-panel .card { background: var(--bg); }
 .row-top { margin-top: 12px; }
 .import-label { cursor: pointer; }
+/* Coppie di pulsanti (Esporta / Importa): griglia a due colonne uguali, così
+   tutti i pulsanti hanno la stessa larghezza qualunque sia il testo. */
+/* ".row.btn-pair" (due classi) vince su ".row" (una classe), che altrimenti
+   rimetterebbe display: flex perché scritta più avanti nel file. */
+.row.btn-pair { display: grid; grid-template-columns: 1fr 1fr; }
+.btn-pair .btn { width: 100%; text-align: center; }
 .card {
   background: var(--bg-raised); border: 1px solid var(--border); border-radius: var(--radius);
   padding: 16px; margin-bottom: 16px;

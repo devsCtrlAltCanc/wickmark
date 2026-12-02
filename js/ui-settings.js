@@ -63,7 +63,7 @@ export function openSettings() {
 
       <div class="card">
         <h2>Watchlist</h2>
-        <div class="row">
+        <div class="row btn-pair">
           <button type="button" class="btn export-symbols">Esporta watchlist</button>
           <label class="btn import-label">
             Importa watchlist
@@ -79,14 +79,14 @@ export function openSettings() {
           <input type="checkbox" class="include-fees">
           <span>Includi le commissioni nel PMC</span>
         </label>
-        <div class="row row-top">
+        <div class="row row-top btn-pair">
           <button type="button" class="btn export-excel">Esporta in Excel</button>
           <label class="btn import-label">
             Importa da Excel
             <input type="file" accept=".xlsx" class="import-excel" hidden>
           </label>
         </div>
-        <div class="row row-top">
+        <div class="row row-top btn-pair">
           <button type="button" class="btn export-trades">Backup JSON</button>
           <label class="btn import-label">
             Ripristina JSON
