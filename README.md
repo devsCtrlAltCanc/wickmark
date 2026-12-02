@@ -5,7 +5,8 @@
 Web app (PWA) che mostra grafici a candele e le transazioni di acquisto/vendita
 dell'utente, con la linea del prezzo medio di carico (PMC).
 
-Progetto in sviluppo. Le istruzioni complete di installazione arriveranno in `docs/SETUP.md`.
+**Guida completa** (account, pubblicazione, Worker, sincronizzazione, installazione, uso,
+problemi comuni): [`docs/SETUP.md`](docs/SETUP.md).
 
 ## Installare l'app
 

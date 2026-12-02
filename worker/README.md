@@ -8,7 +8,7 @@ Contenuto della cartella:
 
 | File | A cosa serve |
 |---|---|
-| `worker.js` | il codice del Worker (endpoint `/chart`, `/search`, `/quote`) |
+| `worker.js` | il codice del Worker (endpoint `/chart`, `/search`, `/quote`, `/gapfill-candidates`) |
 | `wrangler.toml` | la configurazione usata da `wrangler`, lo strumento di Cloudflare per pubblicare |
 | `README.md` | questa guida |
 
