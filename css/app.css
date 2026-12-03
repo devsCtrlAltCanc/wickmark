@@ -386,7 +386,12 @@ body[data-view="chart"] .tab-chart { color: var(--accent); }
 /* Interruttore del PMC storico. Acceso: stesso riquadro della riga accanto e
    icona blu. Spento: solo l'icona grigia, anche con il mouse sopra. Il bordo
    c'è sempre (trasparente) così l'icona non si sposta. */
-.icon-btn.pmc-history-btn { border: 1px solid transparent; background: none; }
+/* Alto quanto la riga accanto, anche quando sul telefono il testo va a capo:
+   "stretch" lo allunga fino all'altezza della riga (serve height: auto). */
+.icon-btn.pmc-history-btn {
+  border: 1px solid transparent; background: none;
+  align-self: stretch; height: auto; min-height: 40px;
+}
 .icon-btn.pmc-history-btn.active {
   color: var(--accent); background: var(--bg-raised); border-color: var(--border);
 }
