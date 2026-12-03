@@ -25,6 +25,8 @@
  *  2. Intanto scarico il file dalla rete e aggiorno la copia salvata.
  *  3. Se il file in rete è diverso da quello salvato (ETag diverso), avviso
  *     l'app: compare "Nuova versione disponibile · Aggiorna".
+ *  Lo stesso confronto si può chiedere ad app aperta, senza ricaricarla: js/pwa.js
+ *  manda il messaggio "wickmark-check" (vedi checkForUpdate più sotto).
  *  Così, dopo un "git push", non serve cambiare numeri di versione a mano:
  *  la novità viene trovata da sola alla prima apertura successiva.
  *
@@ -169,6 +171,41 @@ async function cacheFirst(request) {
   const response = await fetch(request);
   if (response.ok) await cache.put(request, response.clone());
   return response;
+}
+
+// ---------------------------------------------------------------------------
+//  Controllo degli aggiornamenti ad app aperta
+// ---------------------------------------------------------------------------
+// La pagina manda un messaggio con una "porta" (MessageChannel) su cui ricevere
+// la risposta: come un numero di telefono a cui richiamare.
+self.addEventListener("message", event => {
+  if (!event.data || event.data.type !== "wickmark-check") return;
+  const port = event.ports[0];
+  event.waitUntil(checkForUpdate().then(
+    changed => port.postMessage({ changed: changed }),
+    err => port.postMessage({ error: String(err) }),
+  ));
+});
+
+/**
+ * Riscarica i file salvati dell'app e li confronta con le copie.
+ * Le copie si sostituiscono solo alla fine, se TUTTE le richieste sono riuscite:
+ * così, se cade la rete a metà, non restano file vecchi e nuovi mescolati.
+ * Se un file non è cambiato il server risponde "304" e non si scarica nulla.
+ *
+ * @returns {Promise<boolean>} true se almeno un file è cambiato.
+ */
+async function checkForUpdate() {
+  const cache = await caches.open(SHELL_CACHE);
+  const results = await Promise.all((await cache.keys()).map(async request => ({
+    request: request,
+    cached: await cache.match(request),
+    fresh: await fetch(request.url, { cache: "no-cache" }),
+  })));
+  const changed = results.filter(r => r.fresh.ok && r.cached && isDifferent(r.cached, r.fresh));
+  for (const r of changed) await cache.put(r.request, r.fresh);
+  if (changed.length > 0) announceUpdate();
+  return changed.length > 0;
 }
 
 /**

@@ -20,7 +20,7 @@ apre come un'app (finestra propria, icona, avvio veloce, funziona anche senza re
 - **iPhone / iPad (Safari):** tocca **Condividi** → **Aggiungi alla schermata Home**.
 
 Dopo l'installazione:
-- quando viene pubblicata una nuova versione compare **"Nuova versione · Aggiorna"**;
+- quando viene pubblicata una nuova versione compare **"Nuova versione disponibile · Aggiorna"**;
 - su iPhone l'app installata ha dati separati da Safari: collega la sincronizzazione GitHub
   (Impostazioni → Sincronizzazione) anche lì.
 

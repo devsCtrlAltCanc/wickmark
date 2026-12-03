@@ -485,13 +485,13 @@ select, input[type="date"], input[type="time"] {
 
 /* ---------------------------------------------------------------- app installabile */
 .app-line { margin: 0; font-size: 14px; color: var(--text-dim); line-height: 1.5; }
-/* Avviso "Nuova versione" (js/pwa.js), in alto sotto la barra: in basso
-   coprirebbe il pulsante "+" e le schede. */
+/* Avviso "Nuova versione disponibile" (js/pwa.js): striscia sotto la barra in
+   alto, con lo stesso blu tenue della riga selezionata nella watchlist. */
 .update-banner {
-  position: fixed; left: 50%; transform: translateX(-50%); z-index: 70;
-  top: calc(var(--topbar-h) + env(safe-area-inset-top) + 8px); white-space: nowrap;
-  display: flex; align-items: center; gap: 10px;
-  max-width: calc(100% - 24px); padding: 8px 8px 8px 16px; border-radius: 10px;
-  background: #2a2e39; color: var(--text); font-size: 14px;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+  flex: 0 0 auto; display: flex; align-items: center; gap: 10px;
+  padding: 4px 8px 4px 16px; font-size: 14px;
+  background: rgba(41, 98, 255, 0.15); border-bottom: 1px solid var(--border);
 }
+.update-icon { flex: 0 0 auto; color: var(--accent); }
+.update-text { flex: 1 1 auto; min-width: 0; }
+.update-banner .btn { min-height: 34px; padding-top: 4px; padding-bottom: 4px; }

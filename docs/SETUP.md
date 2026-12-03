@@ -307,7 +307,9 @@ git commit -m "descrizione della modifica"
 git push
 ```
 
-- Alla prima apertura successiva compare in alto **"Nuova versione · Aggiorna"**: il service
+- All'apertura successiva, oppure ad app aperta (tornando sull'app dopo almeno 15 minuti, o una
+  volta all'ora), compare in alto **"Nuova versione disponibile · Aggiorna"**. Si può anche cercare
+  a mano da ⚙ → App → **Cerca aggiornamenti**. Il service
   worker (`sw.js`) se ne accorge da solo, non ci sono numeri di versione da aggiornare.
 - Prova in locale prima di pubblicare: dalla cartella del progetto
   `python -m http.server 8000`, poi http://localhost:8000 (il Worker accetta sempre `localhost`).
@@ -329,6 +331,6 @@ git push
 | Nuvola rossa: "Conflitto con le modifiche di un altro dispositivo" | modifiche incompatibili fatte su due dispositivi | ⚙ → Sincronizzazione → **Scarta le modifiche locali e ricarica**, poi ripetere la modifica |
 | Nuvola gialla che non diventa verde | rete assente | si sincronizza da sola al ritorno della rete; un tocco sulla nuvola forza il tentativo |
 | Su iPhone l'app installata è vuota | dati separati da Safari | configurare Worker e sincronizzazione dentro l'app installata |
-| Dopo un push l'app non cambia | GitHub Pages impiega qualche minuto | attendere, poi riaprire l'app: comparirà "Nuova versione · Aggiorna" |
+| Dopo un push l'app non cambia | GitHub Pages impiega qualche minuto | attendere, poi riaprire l'app: comparirà "Nuova versione disponibile · Aggiorna" |
 | Pallino giallo fuori dalla candela | prezzo eseguito fuori dall'orario della borsa del grafico (es. gettex la sera) oppure errore di battitura | controllare il prezzo nella transazione |
 | Avviso "transazioni precedenti alla prima candela" | lo storico della quotazione inizia dopo quelle transazioni | scegliere uno storico integrativo dal pulsante ⋯ |

@@ -41,7 +41,7 @@ import {
   readSyncState, isSyncConfigured, pendingCount,
 } from "./sync.js";
 import { SYNC_STATUS_CHANGED } from "./sync-queue.js";
-import { isStandalone, isIOS, canPromptInstall, promptInstall, INSTALL_CHANGED } from "./pwa.js";
+import { isStandalone, isIOS, canPromptInstall, promptInstall, checkForUpdates, INSTALL_CHANGED } from "./pwa.js";
 
 /**
  * Apre il pannello delle impostazioni sopra la schermata corrente.
@@ -140,6 +140,10 @@ export function openSettings() {
         <div class="row row-top install-row" hidden>
           <button type="button" class="btn btn-primary btn-block install-btn">Installa Wickmark</button>
         </div>
+        <div class="row row-top">
+          <button type="button" class="btn btn-block update-btn">Cerca aggiornamenti</button>
+        </div>
+        <p class="result update-result" role="status"></p>
       </div>
 
       <div class="card">
@@ -436,6 +440,32 @@ function setupAppCard(root) {
     const ok = await promptInstall();
     if (ok) showToast("Wickmark installata");
     refresh();
+  });
+
+  // Cerca aggiornamenti: se c'è una versione nuova, lo stesso pulsante diventa
+  // "Aggiorna" e ricarica l'app.
+  const updateBtn = root.querySelector(".update-btn");
+  const updateResult = root.querySelector(".update-result");
+  let ready = false;
+  updateBtn.addEventListener("click", async () => {
+    if (ready) {
+      location.reload();
+      return;
+    }
+    updateBtn.disabled = true;
+    showResult(updateResult, "Controllo in corso…", null);
+    const outcome = await checkForUpdates();
+    updateBtn.disabled = false;
+    if (outcome === "update") {
+      ready = true;
+      updateBtn.textContent = "Aggiorna";
+      updateBtn.classList.add("btn-primary");
+      showResult(updateResult, "Nuova versione disponibile.", true);
+    } else if (outcome === "current") {
+      showResult(updateResult, "✓ Wickmark è aggiornata.", true);
+    } else {
+      showResult(updateResult, "Controllo non riuscito: verificare la connessione.", false);
+    }
   });
 }
 
