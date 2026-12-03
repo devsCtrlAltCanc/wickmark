@@ -10,6 +10,7 @@
  *    - la STELLA aggiunge/toglie il simbolo dalla watchlist;
  *    - "⋯" apre la scheda dello strumento (storico integrativo, posizione, rimozione);
  *    - i pulsanti dei timeframe 1H 4H 1D 1W;
+ *    - accanto al simbolo, la variazione del giorno (la stessa della watchlist);
  *    - sotto, le righe con nome, borse e periodi (storico integrativo compreso) e i
  *      valori della candela sotto il dito (apertura, massimo, minimo, chiusura);
  *    - sul PC, a destra, la watchlist (nascondibile con il pulsante in alto a destra);
@@ -35,7 +36,7 @@
  */
 
 import { getConfig, setConfig } from "./config.js";
-import { getChart, TIMEFRAMES, MarketError } from "./api-market.js";
+import { getChart, getQuotes, TIMEFRAMES, MarketError } from "./api-market.js";
 import { WickChart } from "./chart.js";
 import { findByYahoo, removeSymbol, getTrades, SYMBOLS_CHANGED, TRADES_CHANGED } from "./store.js";
 import { computePosition, sortTrades, tradeTime } from "./pmc.js";
@@ -97,6 +98,7 @@ export function renderChartView(root, params) {
         <div class="infobar">
           <div class="info-title">
             <strong class="info-symbol"></strong>
+            <span class="info-change" title="Variazione rispetto alla chiusura del giorno precedente"></span>
             <span class="info-name"></span>
           </div>
           <div class="info-lines"></div>
@@ -135,6 +137,7 @@ export function renderChartView(root, params) {
   const moreBtn = root.querySelector(".more-btn");
   const tfButtons = root.querySelectorAll(".tf-btn");
   const elSymbol = root.querySelector(".info-symbol");
+  const elChange = root.querySelector(".info-change");
   const elName = root.querySelector(".info-name");
   const elLines = root.querySelector(".info-lines");
   const elOhlc = root.querySelector(".info-ohlc");
@@ -168,6 +171,11 @@ export function renderChartView(root, params) {
   // Watchlist a destra (visibile solo su schermi larghi: lo decide il CSS).
   const sidePanel = createWatchlistPanel(root.querySelector(".chart-side"), {
     activeSymbol: request ? request.symbol : null,
+    // La watchlist scarica i prezzi ogni minuto (anche sul telefono, dove è
+    // nascosta): riuso gli stessi numeri, così le due percentuali coincidono.
+    onQuotes: quotes => {
+      if (request && quotes.has(request.symbol)) showDayChange(quotes.get(request.symbol));
+    },
   });
 
   // --- 3. Eventi ---------------------------------------------------------------
@@ -252,6 +260,20 @@ export function renderChartView(root, params) {
     }
   };
   window.addEventListener(SYMBOLS_CHANGED, onSymbolsChanged);
+
+  // Simbolo NON in watchlist: la sua quotazione la chiedo a parte, ogni minuto.
+  const refreshOwnQuote = async () => {
+    if (!request || document.hidden || findByYahoo(request.symbol)) return;
+    try {
+      const quotes = await getQuotes([request.symbol]);
+      if (quotes.has(request.symbol)) showDayChange(quotes.get(request.symbol));
+    } catch (err) {
+      // Dato accessorio: se manca, gli errori di rete li segnala già il grafico.
+      console.warn("Variazione del giorno non disponibile:", err.message);
+    }
+  };
+  const quoteTimer = setInterval(refreshOwnQuote, 60 * 1000);
+  refreshOwnQuote();
 
   // --- 4. Primo caricamento ---------------------------------------------------
   updateToolbar();
@@ -512,6 +534,8 @@ export function renderChartView(root, params) {
         `${formatSigned(pos.realized, cur)}</span>`;
     }
     historyBtn.classList.toggle("active", showHistory);
+    // aria-pressed: dice ai lettori di schermo se l'interruttore è acceso.
+    historyBtn.setAttribute("aria-pressed", String(showHistory));
     historyBtn.title = showHistory ? "Nascondi il PMC storico" : "Mostra il PMC storico";
     historyBtn.setAttribute("aria-label", historyBtn.title);
     elPosition.hidden = false;
@@ -529,8 +553,24 @@ export function renderChartView(root, params) {
   }
 
   /**
-   * Mostra apertura, massimo, minimo, chiusura e variazione di una candela.
+   * Mostra accanto al simbolo la variazione del giorno: ultimo prezzo rispetto
+   * alla chiusura precedente, qualunque sia il timeframe del grafico.
+   *
+   * @param {object} q  Quotazione ricevuta da getQuotes().
+   * @returns {void}
+   */
+  function showDayChange(q) {
+    const pct = q.changePercent;
+    elChange.textContent = pct == null ? "" : formatPercent(pct);
+    elChange.className = "info-change " + (pct >= 0 ? "up" : "down");
+  }
+
+  /**
+   * Mostra apertura, massimo, minimo e chiusura di una candela.
    * Se candle è null mostra l'ultima candela disponibile.
+   * La variazione della candela compare solo quando se ne indica una: per
+   * l'ultima c'è già la variazione del giorno accanto al simbolo, e due
+   * percentuali quasi uguali confondono.
    *
    * @param {object|null} candle  Candela originale (orario UTC) oppure null.
    * @returns {void}
@@ -545,7 +585,7 @@ export function renderChartView(root, params) {
     const d = typeof lastData.priceHint === "number" ? lastData.priceHint : 2;
 
     // Variazione rispetto alla chiusura della candela precedente.
-    const index = list.indexOf(c);
+    const index = candle ? list.indexOf(c) : -1;
     const prev = index > 0 ? list[index - 1] : null;
     const change = prev ? (c.close - prev.close) / prev.close * 100 : null;
     const cls = c.close >= c.open ? "up" : "down";
@@ -593,6 +633,7 @@ export function renderChartView(root, params) {
     loadCounter++;     // eventuali risposte in arrivo verranno ignorate
     window.removeEventListener(SYMBOLS_CHANGED, onSymbolsChanged);
     window.removeEventListener(TRADES_CHANGED, onTradesChanged);
+    clearInterval(quoteTimer);
     sidePanel.destroy();
     chart.destroy();
   };

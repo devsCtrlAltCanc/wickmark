@@ -50,6 +50,9 @@ export function renderWatchlistView(root) {
  * @param {object}      options
  * @param {string|null} options.activeSymbol  Simbolo Yahoo da evidenziare
  *                                            (quello aperto nel grafico).
+ * @param {function(Map<string, object>): void} [options.onQuotes]  Chiamata a
+ *        ogni aggiornamento dei prezzi: il grafico la usa per mostrare la
+ *        stessa variazione della watchlist.
  * @returns {{destroy: function(): void, setActive: function(string): void}}
  */
 export function createWatchlistPanel(container, options) {
@@ -158,6 +161,7 @@ export function createWatchlistPanel(container, options) {
       quotes = await getQuotes(symbols.map(s => s.yahoo));
       status.textContent = "";
       render();
+      if (options.onQuotes) options.onQuotes(quotes);
     } catch (err) {
       status.textContent = "Prezzi non aggiornati: " + err.message;
     }

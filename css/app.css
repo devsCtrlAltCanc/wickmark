@@ -84,12 +84,16 @@ code { background: var(--bg-raised); padding: 1px 4px; border-radius: 3px; font-
   /* Quando è un <button> tolgo l'aspetto predefinito del browser (riquadro grigio) */
   background: none; border: none; padding: 0; font: inherit; cursor: pointer;
 }
-button.icon-btn:hover { color: var(--text); background: var(--border); }
 button.icon-btn:disabled { opacity: 0.5; cursor: default; }
 /* Il bordo di "focus" serve a chi usa la tastiera: lo mostro solo in quel caso
    (:focus-visible), non dopo un clic o un tocco. */
 button:focus:not(:focus-visible) { outline: none; }
-.icon-btn:hover { color: var(--text); background: var(--border); }
+/* Sui touch screen il browser lascia ":hover" attivo dopo il tocco, finché non
+   si tocca altrove: lo sfondo sembrerebbe un "acceso". (hover: hover) vale solo
+   dove c'è un vero puntatore (mouse). */
+@media (hover: hover) {
+  .icon-btn:hover { color: var(--text); background: var(--border); }
+}
 
 .topbar-actions { display: flex; align-items: center; gap: 2px; }
 
@@ -173,6 +177,7 @@ input:focus { outline: none; border-color: var(--accent); }
 .infobar { padding: 6px 10px 4px; font-size: 13px; line-height: 1.5; }
 .info-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .info-symbol { font-size: 15px; margin-right: 6px; }
+.info-change { font-weight: 600; margin-right: 6px; font-variant-numeric: tabular-nums; }
 .info-name, .info-lines { color: var(--text-dim); }
 .info-ohlc { display: flex; flex-wrap: wrap; column-gap: 10px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
 .info-ohlc b { font-weight: 500; }
@@ -378,7 +383,13 @@ body[data-view="chart"] .tab-chart { color: var(--accent); }
 .position-btn:hover { border-color: var(--text-dim); }
 .position-text { min-width: 0; }
 .position-btn .chevron { flex: 0 0 auto; color: var(--text-dim); }
-.pmc-history-btn.active { color: var(--accent); }
+/* Interruttore del PMC storico. Acceso: stesso riquadro della riga accanto e
+   icona blu. Spento: solo l'icona grigia, anche con il mouse sopra. Il bordo
+   c'è sempre (trasparente) così l'icona non si sposta. */
+.icon-btn.pmc-history-btn { border: 1px solid transparent; background: none; }
+.icon-btn.pmc-history-btn.active {
+  color: var(--accent); background: var(--bg-raised); border-color: var(--border);
+}
 .info-position[hidden], .info-warning[hidden] { display: none; }
 .info-warning { color: var(--down); font-size: 12px; margin-top: 2px; }
 
