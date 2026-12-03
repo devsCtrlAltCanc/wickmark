@@ -8,6 +8,8 @@
  *  Contiene i calcoli sulle serie di candele che il Worker non fa:
  *    - aggregate4h(): costruisce le candele da 4 ore partendo da quelle da
  *      1 ora (Yahoo non fornisce il 4H, §5.2 del brief).
+ *    - locateInCandles(): trova la candela che contiene un certo orario;
+ *    - applyLivePrice(): porta l'ultimo prezzo dentro l'ultima candela.
  *
  *  È un modulo PURO: niente pagina (DOM), niente rete. Riceve dati e
  *  restituisce dati. Per questo si può provare in tests.html senza Worker.
@@ -200,4 +202,77 @@ export function locateInCandles(candles, times, interval, tzOfCandle, tradeTz) {
     }
     return found;
   });
+}
+
+/** Una quotazione più vecchia di così (secondi) non fa nascere candele nuove. */
+const FRESH_QUOTE_SECONDS = 30 * 60;
+
+/**
+ * Porta l'ultimo prezzo conosciuto dentro l'ultima candela, così il grafico
+ * resta aggiornato senza riscaricare tutto lo storico.
+ *
+ * ATTENZIONE: a differenza delle altre funzioni di questo file MODIFICA i dati
+ * ricevuti (l'ultima candela, oppure ne aggiunge una in fondo a data.candles).
+ *
+ * REGOLA
+ *  - il prezzo appartiene al periodo dell'ultima candela → aggiorno chiusura,
+ *    massimo e minimo;
+ *  - appartiene a un periodo successivo ed è recente → aggiungo una candela
+ *    PROVVISORIA (apertura = prezzo): quella vera arriva al ricaricamento;
+ *  - appartiene a un periodo successivo ma è vecchio (es. al mattino Yahoo non
+ *    ha ancora la candela di ieri) → nulla: non invento una candela passata;
+ *  - è precedente all'ultima candela, o in un'altra valuta → nulla.
+ *
+ * @param {object} data   Risposta di api-market.getChart().
+ * @param {object} quote  Quotazione: { price, time (secondi UTC), currency }.
+ * @param {number} now    Ora attuale in secondi UTC (parametro per i test).
+ * @returns {"none"|"updated"|"added"|"missing"} Cosa è successo. "missing" =
+ *          manca una candela ma il prezzo è troppo vecchio per crearla.
+ */
+export function applyLivePrice(data, quote, now) {
+  const candles = data.candles;
+  if (!quote || quote.price == null || quote.time == null || candles.length === 0) return "none";
+  if (data.converted || quote.currency !== data.currency) return "none";
+
+  const last = candles[candles.length - 1];
+  const tz = data.timezone;
+  const at = localDayAndMinute(quote.time, tz);
+  const lastAt = localDayAndMinute(last.time, tz);
+  const seconds = quote.time % 60; // da togliere per avere il minuto esatto
+
+  let position;  // < 0 prima dell'ultima candela, 0 = dentro, > 0 = dopo
+  let newTime;   // inizio dell'eventuale candela nuova
+  if (data.interval === "1d") {
+    position = at.day - lastAt.day;
+    // Stesso orario locale delle altre candele giornaliere (es. 09:00 Xetra).
+    newTime = quote.time - seconds - (at.minute - lastAt.minute) * 60;
+  } else if (data.interval === "1wk") {
+    // Settimane da lunedì, come in locateInCandles().
+    position = Math.floor((at.day + 3) / 7) - Math.floor((lastAt.day + 3) / 7);
+    newTime = quote.time - seconds - at.minute * 60 - ((at.day + 3) % 7) * 86400;
+  } else {
+    // 1H e 4H: blocchi contati dall'apertura della seduta, come in aggregate4h().
+    const step = data.interval === "4h" ? FOUR_HOURS_MIN : 60;
+    position = quote.time < last.time ? -1 : quote.time < last.time + step * 60 ? 0 : 1;
+    if (position > 0) {
+      // Bastano le candele recenti della borsa principale (non lo storico integrativo).
+      const recent = candles.slice(-200).filter(c => data.primaryFrom == null || c.time >= data.primaryFrom);
+      const sessionStart = Math.min(...recent.map(c => localDayAndMinute(c.time, tz).minute));
+      const sinceOpen = at.minute - sessionStart;
+      if (sinceOpen < 0) return "none"; // prima dell'apertura
+      newTime = quote.time - seconds - (sinceOpen % step) * 60;
+    }
+  }
+
+  if (position < 0) return "none";
+  const price = quote.price;
+  if (position === 0) {
+    last.close = price;
+    last.high = Math.max(last.high, price);
+    last.low = Math.min(last.low, price);
+    return "updated";
+  }
+  if (now - quote.time > FRESH_QUOTE_SECONDS || newTime <= last.time) return "missing";
+  candles.push({ time: newTime, open: price, high: price, low: price, close: price, volume: 0 });
+  return "added";
 }

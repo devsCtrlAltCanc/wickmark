@@ -90,6 +90,9 @@ export function createWatchlistPanel(container, options) {
   // setInterval(funzione, ms) ripete la funzione ogni "ms" millisecondi
   // (come un System.Timers.Timer in C#). clearInterval lo ferma.
   const timer = setInterval(refreshQuotes, REFRESH_MS);
+  // Tornando sull'app (es. sbloccando il telefono) aggiorno subito, senza
+  // aspettare il minuto successivo.
+  document.addEventListener("visibilitychange", refreshQuotes);
 
   render();
   refreshQuotes();
@@ -170,6 +173,7 @@ export function createWatchlistPanel(container, options) {
   return {
     destroy() {
       clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshQuotes);
       window.removeEventListener(SYMBOLS_CHANGED, onChange);
       window.removeEventListener(TRADES_CHANGED, onTrades);
       panel.remove();

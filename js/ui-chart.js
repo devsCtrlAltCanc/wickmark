@@ -11,6 +11,7 @@
  *    - "⋯" apre la scheda dello strumento (storico integrativo, posizione, rimozione);
  *    - i pulsanti dei timeframe 1H 4H 1D 1W;
  *    - accanto al simbolo, la variazione del giorno (la stessa della watchlist);
+ *    - ogni minuto l'ultima candela, il prezzo e il P/L si aggiornano da soli;
  *    - sotto, le righe con nome, borse e periodi (storico integrativo compreso) e i
  *      valori della candela sotto il dito (apertura, massimo, minimo, chiusura);
  *    - sul PC, a destra, la watchlist (nascondibile con il pulsante in alto a destra);
@@ -40,7 +41,7 @@ import { getChart, getQuotes, TIMEFRAMES, MarketError } from "./api-market.js";
 import { WickChart } from "./chart.js";
 import { findByYahoo, removeSymbol, getTrades, SYMBOLS_CHANGED, TRADES_CHANGED } from "./store.js";
 import { computePosition, sortTrades, tradeTime } from "./pmc.js";
-import { locateInCandles } from "./candles.js";
+import { locateInCandles, applyLivePrice } from "./candles.js";
 import { openTradeForm, openTradeList } from "./ui-trade-form.js";
 import { createWatchlistPanel } from "./ui-watchlist.js";
 import { openSymbolSearch, addFromSearchResult } from "./ui-symbol-search.js";
@@ -49,6 +50,10 @@ import { showToast } from "./ui-sheet.js";
 import {
   formatNumber, formatPercent, formatDate, formatQty, formatSigned, currencySymbol, escapeHtml,
 } from "./format.js";
+
+/** Ogni quanto riscaricare le candele "in silenzio", come minimo e di norma (ms). */
+const RELOAD_MIN_MS = 5 * 60 * 1000;   // se manca una candela (nuova ora, nuovo giorno...)
+const RELOAD_MS = 15 * 60 * 1000;      // altrimenti: per massimi e minimi esatti
 
 /**
  * Disegna la vista del grafico dentro un contenitore.
@@ -149,13 +154,20 @@ export function renderChartView(root, params) {
   const elWarning = root.querySelector(".info-warning");
 
   let lastData = null;   // ultimi dati ricevuti
+  let lastQuote = null;  // ultima quotazione del simbolo (aggiornata ogni minuto)
+  let loadedAt = 0;      // quando sono state chieste le ultime candele (ms)
+  let loading = false;   // true = caricamento in corso
+  let hovered = null;    // candela sotto il dito/mouse (null = nessuna)
   let loadCounter = 0;   // per ignorare risposte "vecchie" (vedi load())
   let tradesByCandle = new Map(); // indice candela → transazioni di quella candela
 
   const chart = new WickChart(root.querySelector(".chart"), {
     // Quando il dito passa su una candela mostro i suoi valori; quando esce
     // dal grafico torno a mostrare l'ultima candela.
-    onHover: candle => showOhlc(candle),
+    onHover: candle => {
+      hovered = candle;
+      showOhlc(candle);
+    },
     // Tocco su una candela con transazioni → elenco di quelle transazioni.
     onCandleClick: index => {
       const list = tradesByCandle.get(index);
@@ -174,7 +186,7 @@ export function renderChartView(root, params) {
     // La watchlist scarica i prezzi ogni minuto (anche sul telefono, dove è
     // nascosta): riuso gli stessi numeri, così le due percentuali coincidono.
     onQuotes: quotes => {
-      if (request && quotes.has(request.symbol)) showDayChange(quotes.get(request.symbol));
+      if (request && quotes.has(request.symbol)) onQuote(quotes.get(request.symbol));
     },
   });
 
@@ -206,16 +218,15 @@ export function renderChartView(root, params) {
   });
 
   // Pulsante "+": nuova transazione, con lo strumento del grafico già scelto
-  // e l'ultima chiusura come prezzo proposto.
+  // e l'ultimo prezzo come prezzo proposto.
   root.querySelector(".fab").addEventListener("click", () => {
     const entry = request && findByYahoo(request.symbol);
-    const lastClose = lastData && lastData.candles.length ? lastData.candles[lastData.candles.length - 1].close : null;
     openTradeForm({
       symbolId: entry ? entry.id : undefined,
       pendingSymbol: !entry && request && lastData
         ? { symbol: request.symbol, name: lastData.name, exchangeName: lastData.exchangeName, currency: lastData.currency }
         : undefined,
-      defaultPrice: lastClose,
+      defaultPrice: currentPrice(),
     });
   });
 
@@ -223,8 +234,7 @@ export function renderChartView(root, params) {
   positionBtn.addEventListener("click", () => {
     const entry = request && findByYahoo(request.symbol);
     if (!entry) return;
-    const lastClose = lastData && lastData.candles.length ? lastData.candles[lastData.candles.length - 1].close : null;
-    openTradeList(entry.id, { lastPrice: lastClose });
+    openTradeList(entry.id, { lastPrice: currentPrice() });
   });
 
   // PMC storico acceso/spento (scelta ricordata).
@@ -266,7 +276,7 @@ export function renderChartView(root, params) {
     if (!request || document.hidden || findByYahoo(request.symbol)) return;
     try {
       const quotes = await getQuotes([request.symbol]);
-      if (quotes.has(request.symbol)) showDayChange(quotes.get(request.symbol));
+      if (quotes.has(request.symbol)) onQuote(quotes.get(request.symbol));
     } catch (err) {
       // Dato accessorio: se manca, gli errori di rete li segnala già il grafico.
       console.warn("Variazione del giorno non disponibile:", err.message);
@@ -336,37 +346,89 @@ export function renderChartView(root, params) {
   /**
    * Scarica e mostra i dati per il simbolo e il timeframe correnti.
    *
+   * @param {boolean} [silent]  true = aggiornamento automatico: niente messaggi,
+   *        zoom e posizione invariati; se fallisce resta il grafico attuale.
    * @returns {Promise<void>}
    */
-  async function load() {
+  async function load(silent) {
+    loading = true;
+    loadedAt = Date.now();
     updateTfButtons();
     // Se l'utente cambia timeframe velocemente partono più richieste: con
     // questo contatore teniamo solo la risposta dell'ULTIMA, altrimenti una
     // risposta lenta arrivata dopo potrebbe sovrascrivere quella giusta.
     const myLoad = ++loadCounter;
-    showMessage("Caricamento…", true);
+    if (!silent) showMessage("Caricamento…", true);
     try {
       const data = await getChart({ ...request, timeframe: timeframe });
       if (myLoad !== loadCounter) return; // nel frattempo è partita un'altra richiesta
 
       if (data.candles.length === 0) {
+        if (silent) return;
         showMessage(`Nessuna candela per ${request.symbol} in ${timeframe}.`);
         return;
       }
+      // Le candele possono avere qualche minuto (cache del Worker): ci porto
+      // dentro l'ultimo prezzo già noto.
+      applyLivePrice(data, lastQuote, Date.now() / 1000);
       lastData = data;
+      hovered = null;
       hideMessage();
-      chart.show(data);
+      chart.show(data, silent);
       showInfo(data);
       showTrades();
       showOhlc(null);
       setConfig({ lastChart: urlRequest }); // la prossima volta riapro questo grafico
     } catch (err) {
       if (myLoad !== loadCounter) return;
+      if (silent) {
+        console.warn("Candele non aggiornate:", err.message);
+        return;
+      }
       // Gli errori previsti (MarketError) hanno già un messaggio chiaro.
       const text = err instanceof MarketError ? err.message : "Errore imprevisto: " + err.message;
       console.error(err);
       showMessage(text, false, err.code === "no_worker");
+    } finally {
+      if (myLoad === loadCounter) loading = false;
     }
+  }
+
+  /**
+   * È arrivata una nuova quotazione del simbolo: aggiorno la variazione del
+   * giorno, l'ultima candela, il P/L e, quando serve, riscarico le candele.
+   *
+   * @param {object} q  Quotazione ricevuta da getQuotes().
+   * @returns {void}
+   */
+  function onQuote(q) {
+    lastQuote = q;
+    showDayChange(q);
+    // Durante un caricamento non tocco nulla: ci pensa load() alla fine.
+    if (!lastData || loading) return;
+
+    const result = applyLivePrice(lastData, q, Date.now() / 1000);
+    if (result === "updated") chart.updateLast();
+    if (result === "added") chart.show(lastData, true);
+    showTrades();
+    showOhlc(hovered);
+
+    const age = Date.now() - loadedAt;
+    const incomplete = result === "added" || result === "missing";
+    if (age > RELOAD_MS || (incomplete && age > RELOAD_MIN_MS)) load(true);
+  }
+
+  /**
+   * Ultimo prezzo conosciuto: la quotazione (la stessa della watchlist) se è
+   * nella valuta del grafico, altrimenti l'ultima chiusura.
+   *
+   * @returns {number|null}
+   */
+  function currentPrice() {
+    if (!lastData || lastData.candles.length === 0) return null;
+    const usable = lastQuote && lastQuote.price != null && !lastData.converted &&
+      lastQuote.currency === lastData.currency;
+    return usable ? lastQuote.price : lastData.candles[lastData.candles.length - 1].close;
   }
 
   /** Evidenzia il pulsante del timeframe attivo. @returns {void} */
@@ -522,7 +584,7 @@ export function renderChartView(root, params) {
 
     // 5) Riga della posizione: quantità, PMC, P/L non realizzato.
     const cur = lastData.currency;
-    const last = candles[candles.length - 1].close;
+    const last = currentPrice();
     if (pos.qty > 0) {
       const pl = (last - pos.pmc) * pos.qty;
       const plPct = (last / pos.pmc - 1) * 100;

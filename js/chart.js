@@ -191,9 +191,13 @@ export class WickChart {
    * Mostra un nuovo insieme di dati (nuovo simbolo o nuovo timeframe).
    *
    * @param {object}  data  Risposta di api-market.getChart().
+   * @param {boolean} [keepView]  true = stessi simbolo e timeframe, dati più
+   *        recenti: mantengo zoom e posizione scelti dall'utente.
    * @returns {void}
    */
-  show(data) {
+  show(data, keepView) {
+    const range = keepView ? this.chart.timeScale().getVisibleLogicalRange() : null;
+    const oldCount = this.displayTimes.length;
     this.data = data;
     const decimals = this.decimals();
 
@@ -245,7 +249,26 @@ export class WickChart {
       lines: [{ text: data.symbol, color: COLORS.watermark, fontSize: 48, fontStyle: "bold" }],
     });
 
-    this.showRecent();
+    if (range) {
+      // Le posizioni si contano dalla prima candela: se il numero di candele è
+      // cambiato sposto l'inquadratura, così resta ferma rispetto all'ultima.
+      const shift = data.candles.length - oldCount;
+      this.chart.timeScale().setVisibleLogicalRange({ from: range.from + shift, to: range.to + shift });
+    } else {
+      this.showRecent();
+    }
+  }
+
+  /**
+   * Ridisegna solo l'ultima candela, dopo che i suoi valori sono cambiati
+   * (vedi applyLivePrice in candles.js). Zoom e posizione non si muovono.
+   *
+   * @returns {void}
+   */
+  updateLast() {
+    const c = this.data.candles[this.data.candles.length - 1];
+    const time = this.displayTimes[this.displayTimes.length - 1];
+    this.series.update({ time: time, open: c.open, high: c.high, low: c.low, close: c.close });
   }
 
   /**

@@ -10,6 +10,7 @@
   COSA VIENE PROVATO
   - js/candles.js: aggregazione delle candele da 1 ora in candele da 4 ore.
   - js/candles.js: aggancio di un orario (es. una transazione) alla candela giusta.
+  - js/candles.js: ultimo prezzo portato dentro l'ultima candela.
   - js/pmc.js: calcolo del prezzo medio di carico (§6.3 del brief).
   - js/format.js: lettura dei numeri scritti dall'utente ("212,40").
   - js/excel-format.js: regole del file Excel (colonne, date, doppioni).
@@ -37,7 +38,7 @@
   <p id="summary"></p>
 
   <script type="module">
-    import { aggregate4h, localDayAndMinute, locateInCandles } from "./js/candles.js";
+    import { aggregate4h, localDayAndMinute, locateInCandles, applyLivePrice } from "./js/candles.js";
     import { computePosition, previewTrade, PmcError } from "./js/pmc.js";
     import { parseDecimal, toLocalIso } from "./js/format.js";
     import { mapHeaders, parseSide, parseDateCell, parseTimeCell, rowsToTrades, diffTrades } from "./js/excel-format.js";
@@ -255,6 +256,65 @@
     // ------------------------------------------------------------------
     //  Test di pmc.js (casi richiesti dal §6.3 del brief)
     // ------------------------------------------------------------------
+    section("candles.js — applyLivePrice (ultima candela aggiornata)");
+
+    /** Dati di un grafico con una sola candela, per i test qui sotto. */
+    const liveData = (interval, time, timezone) => ({
+      interval: interval, timezone: timezone, currency: "EUR",
+      candles: [{ time: time, open: 10, high: 11, low: 9, close: 10, volume: 5 }],
+    });
+    const eur = (price, time) => ({ price: price, time: time, currency: "EUR" });
+
+    test("1D: stesso giorno → cambiano chiusura e massimo", () => {
+      const d = liveData("1d", utc(2026, 12, 3, 8), "Europe/Berlin");
+      const t = utc(2026, 12, 3, 14, 20);
+      assertEqual(applyLivePrice(d, eur(12, t), t), "updated", "esito");
+      assertEqual(d.candles, [{ time: utc(2026, 12, 3, 8), open: 10, high: 12, low: 9, close: 12, volume: 5 }], "candele");
+    });
+
+    test("1D: giorno nuovo, prezzo recente → candela provvisoria alle 09:00 di Berlino", () => {
+      const d = liveData("1d", utc(2026, 12, 2, 8), "Europe/Berlin");
+      const t = utc(2026, 12, 3, 8, 20) + 7;
+      assertEqual(applyLivePrice(d, eur(12, t), t + 900), "added", "esito");
+      assertEqual(d.candles[1].time, utc(2026, 12, 3, 8), "orario");
+    });
+
+    test("1D: prezzo di ieri senza la sua candela → nessuna candela inventata", () => {
+      const d = liveData("1d", utc(2026, 12, 1, 8), "Europe/Berlin");
+      assertEqual(applyLivePrice(d, eur(12, utc(2026, 12, 2, 16, 35)), utc(2026, 12, 3, 8, 9)), "missing", "esito");
+      assertEqual(d.candles.length, 1, "numero di candele");
+    });
+
+    test("1H: ora successiva → candela nuova all'inizio dell'ora", () => {
+      const d = liveData("1h", utc(2026, 12, 3, 8), "Europe/Berlin");
+      const t = utc(2026, 12, 3, 9, 12);
+      assertEqual(applyLivePrice(d, eur(12, t), t), "added", "esito");
+      assertEqual(d.candles[1].time, utc(2026, 12, 3, 9), "orario");
+    });
+
+    test("4H: 13:05 di Berlino → blocco delle 13:00", () => {
+      const d = liveData("4h", utc(2026, 12, 3, 8), "Europe/Berlin");
+      const t = utc(2026, 12, 3, 12, 5);
+      assertEqual(applyLivePrice(d, eur(12, t), t), "added", "esito");
+      assertEqual(d.candles[1].time, utc(2026, 12, 3, 12), "orario");
+    });
+
+    test("1W: lunedì nuovo → candela dal lunedì 00:00 di Berlino", () => {
+      const d = liveData("1wk", utc(2026, 11, 29, 23), "Europe/Berlin");
+      const t = utc(2026, 12, 8, 10);
+      assertEqual(applyLivePrice(d, eur(12, t), t), "added", "esito");
+      assertEqual(d.candles[1].time, utc(2026, 12, 6, 23), "orario");
+    });
+
+    test("Altra valuta, prezzi convertiti o prezzo più vecchio → nulla", () => {
+      const t = utc(2026, 12, 3, 9);
+      const d = liveData("1d", utc(2026, 12, 3, 8), "Europe/Berlin");
+      assertEqual(applyLivePrice(d, { price: 12, time: t, currency: "USD" }, t), "none", "altra valuta");
+      assertEqual(applyLivePrice({ ...d, converted: true }, eur(12, t), t), "none", "convertito");
+      assertEqual(applyLivePrice(d, eur(12, utc(2026, 12, 2, 16)), t), "none", "più vecchio");
+      assertEqual(applyLivePrice(d, null, t), "none", "nessuna quotazione");
+    });
+
     section("pmc.js — calcolo del PMC");
 
     /** Crea una transazione di prova. */
