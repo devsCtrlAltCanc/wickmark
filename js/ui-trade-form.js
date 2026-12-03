@@ -140,7 +140,27 @@ export function openTradeForm(options) {
     f.note.value = editing.note || "";
   }
 
-  const sheet = openSheet({ title: editing ? "Modifica transazione" : "Nuova transazione", body: body });
+  // Diventa true appena si cambia qualcosa: da quel momento un tocco fuori dal
+  // pannello o Esc non fanno perdere i dati (vedi hasUnsavedData in ui-sheet.js).
+  let changed = false;
+  body.addEventListener("input", () => { changed = true; });
+
+  const sheet = openSheet({
+    title: editing ? "Modifica transazione" : "Nuova transazione",
+    body: body,
+    hasUnsavedData: () => changed,
+  });
+
+  // Invio dentro un campo: di norma il browser invierebbe il form, cioè
+  // registrerebbe la transazione. Qui passa al campo successivo (dopo l'ultimo,
+  // al pulsante): si registra solo con il pulsante.
+  const fields = [...body.querySelectorAll("input")];
+  body.addEventListener("keydown", event => {
+    const i = fields.indexOf(event.target);
+    if (event.key !== "Enter" || i < 0) return;
+    event.preventDefault();
+    (fields[i + 1] || saveBtn).focus();
+  });
 
   // Il prezzo proposto viene sostituito automaticamente solo finché l'utente
   // non lo ha toccato.
@@ -151,6 +171,7 @@ export function openTradeForm(options) {
   body.querySelectorAll(".side-btn").forEach(btn => {
     btn.addEventListener("click", () => {
       side = btn.dataset.side;
+      changed = true;
       update();
     });
   });
@@ -161,6 +182,7 @@ export function openTradeForm(options) {
   allBtn.addEventListener("click", () => {
     const pos = currentPosition();
     f.qty.value = toInputNumber(pos.qty);
+    changed = true;
     update();
   });
 

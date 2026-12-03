@@ -13,6 +13,8 @@
  *    (es. "Aggiunto alla watchlist").
  *
  *  Si chiude toccando la X, toccando fuori dal pannello o con il tasto Esc.
+ *  Un pannello con dati non salvati può rifiutare le chiusure "per sbaglio"
+ *  (tocco fuori, Esc) con l'opzione hasUnsavedData: resta la X.
  * ============================================================================
  */
 
@@ -24,6 +26,8 @@
  * @param {HTMLElement} options.body      Contenuto del pannello.
  * @param {boolean}     [options.tall]    true = pannello alto (quasi tutto lo
  *                                        schermo), utile per liste lunghe.
+ * @param {function(): boolean} [options.hasUnsavedData]  Se restituisce true,
+ *                                        tocco fuori ed Esc non chiudono.
  * @param {function}    [options.onClose] Chiamata quando il pannello si chiude.
  * @returns {{close: function(): void, element: HTMLElement}}
  */
@@ -69,15 +73,35 @@ export function openSheet(options) {
     if (options.onClose) options.onClose();
   }
 
+  /**
+   * Chiusura con Esc o toccando fuori: possono essere gesti involontari, quindi
+   * se ci sono dati non salvati il pannello resta aperto.
+   * @returns {void}
+   */
+  function dismiss() {
+    if (options.hasUnsavedData && options.hasUnsavedData()) {
+      showToast("Dati non salvati: per chiudere usare ✕");
+      return;
+    }
+    close();
+  }
+
   /** Esc chiude il pannello. @param {KeyboardEvent} e */
   function onKey(e) {
-    if (e.key === "Escape") close();
+    if (e.key === "Escape") dismiss();
   }
 
   closeBtn.addEventListener("click", close);
   // Tocco sullo sfondo (ma non dentro il pannello): e.target è l'elemento toccato.
+  // Deve essere anche INIZIATO sullo sfondo: se si seleziona del testo
+  // trascinando il mouse e lo si rilascia fuori dal pannello, il browser genera
+  // comunque un "click" sullo sfondo, e il pannello si chiudeva da solo.
+  let pressedOutside = false;
+  backdrop.addEventListener("pointerdown", e => {
+    pressedOutside = e.target === backdrop;
+  });
   backdrop.addEventListener("click", e => {
-    if (e.target === backdrop) close();
+    if (e.target === backdrop && pressedOutside) dismiss();
   });
   document.addEventListener("keydown", onKey);
   // Se si cambia pagina (es. tocco su un risultato che apre un grafico) chiudo.
